@@ -64,6 +64,22 @@ final class OrderTest extends TestCase
 
 For deciders, the same three tests become one shape: given events (folded with evolve), when a command (decide), then the expected events or refusal. See [decider-pattern.md](decider-pattern.md).
 
+For command-context implementations, also assert the derived command context from relevant facts, and that irrelevant events do not influence the decision; test concurrency assumptions separately from the pure decision logic.
+
+## Further Test Categories (integration level)
+
+These need the real event store (or a test double with matching semantics):
+
+- **Replay:** historical event sequences remain processable after code changes.
+- **Projection correctness:** events produce the correct read models.
+- **Rebuild equality:** full rebuilds produce the same result as incremental processing.
+- **Concurrency:** conflicting decisions cannot both be accepted.
+- **Idempotency:** duplicate delivery does not duplicate effects.
+- **Upcasting:** historical event schemas convert correctly.
+- **Reactor behavior:** correct external behavior, retries, and duplicate handling.
+
+Integration tests also verify what in-memory tests cannot: event-store persistence, conditional append semantics, transactions, and publication guarantees.
+
 ## Key Rules
 
 - Construct aggregates directly for command tests, with `new` or a named constructor such as `Order::start()`; never through a repository or event store.
