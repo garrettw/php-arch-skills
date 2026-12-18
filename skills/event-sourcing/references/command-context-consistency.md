@@ -1,0 +1,350 @@
+# Command-Context Consistency and Dynamic Consistency Boundaries
+
+## Overview
+
+Command-Context Consistency (CCC) and Dynamic Consistency Boundaries (DCB) provide an alternative to aggregate-based consistency in Event Sourcing.
+
+Instead of defining permanent consistency boundaries around aggregates, a command identifies the historical facts it needs to make a decision. It derives a temporary decision model from those facts and appends new events only if no relevant events have appeared since the model was constructed.
+
+The fundamental operation is:
+
+1. Read relevant events.
+2. Derive the command context.
+3. Evaluate business rules.
+4. Attempt a conditional append.
+5. If the relevant history changed, discard the decision and try again using fresh facts.
+
+The event store must enforce the condition atomically with the append.
+
+This approach can be implemented without aggregates, permanent stream ownership, or a centralized entity model.
+
+## CCC and DCB
+
+**Command-Context Consistency (CCC)** describes the architectural approach: the consistency boundary is determined by the facts required for a particular command.
+
+**Dynamic Consistency Boundaries (DCB)** provides a specification and implementation model for querying sequenced events and conditionally appending new events.
+
+The DCB specification supports event queries using event types and/or tags and conditional append operations that fail when matching events have appeared since a specified sequence position.
+
+These concepts are closely related, but the terms are not interchangeable in every context. CCC describes the decision-oriented consistency approach; DCB provides a formal event-store contract and query model for implementing it.
+
+Official specification: https://dcb.events/specification/
+
+## The Command Context
+
+A command context is the information needed to make one particular business decision.
+
+It is not necessarily a persistent aggregate or entity. It may be a temporary data structure reconstructed from a subset of the event history.
+
+For example, consider a vehicle-rental business:
+
+- `InfleetVehicle` needs to know whether a vehicle was received and inspected.
+- `ReleaseVehicleForRental` needs to know whether the vehicle is in the fleet and available.
+- `InspectVehicle` needs the information relevant to inspection eligibility.
+
+Each command derives its own decision context.
+
+There is no requirement for all capabilities to share one universal Vehicle aggregate containing every property, lifecycle state, and invariant.
+
+### Command Handler Responsibilities
+
+A command handler typically:
+
+1. Defines or obtains the query for relevant events.
+2. Reads those events and a consistent sequence position.
+3. Builds the command context.
+4. Executes the domain decision.
+5. Attempts a conditional append.
+6. Re-evaluates the command if the append fails because of a conflict.
+
+Keep business decisions separate from event-store mechanics. A decider or domain service can receive an already constructed command context and return events without knowing how the consistency condition is persisted.
+
+## Dynamic Consistency Boundaries
+
+A consistency boundary represents the set of historical facts that must remain unchanged between the command's read and append.
+
+With aggregate-based consistency, the boundary is usually an aggregate stream.
+
+With CCC/DCB, the boundary can be defined dynamically by the command's event query.
+
+This is useful when:
+
+- Multiple capabilities operate on overlapping but distinct information.
+- Business invariants do not naturally align with aggregate boundaries.
+- A command needs information from multiple streams.
+- A centralized aggregate would introduce unnecessary coupling.
+- Consistency requirements vary between commands.
+
+The command's query determines which concurrent changes must cause its append to fail.
+
+## Event-Type-Only Consistency Queries
+
+A particularly simple approach uses only event types to identify relevant facts.
+
+The event store does not need to inspect payloads, understand domain objects, or maintain domain-specific indexes.
+
+### Example: Warehouse Inventory
+
+Suppose a warehouse has a `ReserveStock` command.
+
+Its invariant is:
+
+**Available inventory must never become negative.**
+
+Four event types change available inventory:
+
+- `GoodsReceived`
+- `StockReserved`
+- `ReservationReleased`
+- `StockAdjusted`
+
+The command queries all events of those types.
+
+Conceptually:
+
+```php
+$query = EventQuery::eventTypes([
+    GoodsReceived::class,
+    StockReserved::class,
+    ReservationReleased::class,
+    StockAdjusted::class,
+]);
+```
+
+It derives the available quantity for the requested product by processing the matching events and considering only events relevant to that product.
+
+If sufficient stock exists, it attempts to append `StockReserved`.
+
+The append condition requires that no event matching the query has been recorded after the sequence position associated with the original read.
+
+If another matching event appeared, the append fails. The command reloads the history and recalculates availability.
+
+No aggregate reconstruction, aggregate identifier, event tags, or payload indexes are required for this implementation.
+
+### Correctness Versus False Conflicts
+
+A query must include every event type capable of invalidating the business decision.
+
+There are three possible query designs:
+
+| Query | Result |
+|---|---|
+| Complete but broad | Correct, although it may cause unnecessary reads and retries. |
+| Complete and selective | Correct, with fewer unnecessary conflicts. |
+| Incomplete | Potentially incorrect; stale decisions may commit. |
+
+Suppose two users reserve stock simultaneously:
+
+- User A reserves five units of product X.
+- User B reserves three units of product Y.
+
+A type-only query may cause User B's append to fail when User A records `StockReserved`, even though the products are unrelated.
+
+This is a false conflict.
+
+It is safe because User B must reload the history and recalculate availability before retrying.
+
+By contrast, omitting `StockAdjusted` from the query would be dangerous if a stock adjustment could invalidate the reservation decision. A concurrent adjustment could go undetected, allowing an invalid reservation.
+
+**Overly broad queries create performance problems. Incomplete queries create correctness problems.**
+
+When uncertain, prefer a broader complete query.
+
+## Query Semantics
+
+The DCB specification defines queries as one or more query items.
+
+Each query item can contain:
+
+- Event types.
+- Tags.
+- Both event types and tags.
+
+An event matches a query item when its type matches at least one specified type and it contains all tags specified by that item.
+
+Multiple query items are combined with OR semantics.
+
+This permits queries that describe several different groups of relevant events.
+
+For example, a command may need:
+
+- `OrderPlaced` and `OrderCancelled` events tagged with a particular order ID.
+- `PaymentReceived` events tagged with a particular account ID.
+
+The overall query matches either group.
+
+Type-only queries are simply query items with event types and no tag restrictions.
+
+For a type-only strategy, events do not need to carry domain-specific tags. When implementing the full DCB event model, expose the tag collection even when it is empty.
+
+See https://dcb.events/specification/ for the normative query semantics.
+
+## Sequence Positions and High Watermarks
+
+A conditional append must know which part of the event history the command already considered.
+
+The event store assigns each persisted event a unique sequence position with a deterministically defined order.
+
+When constructing a command context:
+
+1. Obtain a high watermark representing the event-log position visible to the read.
+2. Read the relevant events from that same consistent view.
+3. Derive the decision model.
+4. Attempt an append with the condition that no matching event exists after the captured watermark.
+
+Conceptually:
+
+```php
+$batch = $eventStore->read($query);
+
+$context = $contextBuilder->build($batch->events);
+
+$newEvents = $decider->decide($command, $context);
+
+$eventStore->append(
+    events: $newEvents,
+    condition: AppendCondition::failIfMatchingEventsExistAfter(
+        query: $query,
+        position: $batch->highWatermark,
+    ),
+);
+```
+
+The returned high watermark must represent a consistent read snapshot, not merely the position of the last matching event.
+
+It may be greater than the position of the last matching event or greater than every returned event when the query matches nothing.
+
+### Multiple or Chained Reads
+
+If constructing a command context requires multiple dependent reads, capture the high watermark before the first read.
+
+For example:
+
+1. Read a student's course subscriptions.
+2. Derive the set of courses.
+3. Read the relevant course details.
+
+Using the position of the second read alone is insufficient because the first read may have become stale during the process.
+
+Use a common high watermark for all reads and validate the combined query against that position during append.
+
+See the DCB specification's append-condition section and its discussion of chained reads.
+
+## Conditional Append
+
+The append condition expresses:
+
+**Fail if any event matching this query has been recorded after this sequence position.**
+
+If a matching event exists, reject the entire append.
+
+Otherwise, persist all supplied events atomically.
+
+The conditional validation and the write must form one atomic operation.
+
+A separate check followed by an unconditional insert is not sufficient. Another writer could invalidate the context between the check and insertion.
+
+The event store must guarantee:
+
+- Unique sequence positions.
+- A well-defined event ordering.
+- Atomic persistence of an event batch.
+- Atomic validation of the append condition.
+- Visibility of previously committed matching events during validation.
+- No competing append can bypass the consistency mechanism.
+
+See `event-store-implementation.md` for implementation options.
+
+## Conflict Handling and Retries
+
+A conditional append failure means the decision context may be stale. It does not necessarily mean the business command is invalid.
+
+On conflict:
+
+1. Discard the newly calculated events.
+2. Reload the relevant historical facts.
+3. Rebuild the command context.
+4. Re-evaluate every business invariant.
+5. Attempt a new conditional append.
+
+Never blindly resubmit previously computed events.
+
+Use bounded retries. After repeated conflicts, apply backoff, queue the operation, serialize the relevant work, or return a retryable conflict to the caller.
+
+Track:
+
+- Conditional append failure rate.
+- Retry count per command.
+- Exhausted retry count.
+- Number of events read per command.
+- Time spent constructing command contexts.
+- Time spent waiting for append serialization or locks.
+
+High conflict rates may indicate that the boundary is broader than necessary or that commands should be coordinated differently.
+
+## Using Projections as Command Contexts
+
+A persistent projection can serve as a command context when reconstructing relevant state from the event history becomes expensive.
+
+The projection must track the event-log position through which it has been processed.
+
+A command can then:
+
+1. Read the projected state and its checkpoint.
+2. Execute its decision.
+3. Append conditionally, rejecting the operation if a relevant event appeared after the projection checkpoint.
+
+This ensures that the projection is still suitable for the command's decision when the append succeeds.
+
+A projection without a corresponding consistency check is merely a potentially stale read model. Do not use it as the basis for an invariant-protecting command unless the write operation validates its freshness.
+
+## Event-Type Evolution
+
+When a new event type is introduced, review every command-context query whose invariant the event can affect.
+
+For example, suppose `StockTransferred` is introduced and it decreases available inventory in one warehouse.
+
+Any command whose inventory decision can be invalidated by this event must include it in its consistency query.
+
+Failing to update the query can create a concurrency defect even when projections, replay, and historical reconstruction are correct.
+
+Treat query completeness as part of domain correctness, not merely query optimization.
+
+Also preserve event-type semantics. If an event begins representing a different business fact, review the queries and projections that depend on its existing meaning.
+
+## When to Introduce Tags
+
+Event-type-only queries are a good starting point when they are correct and performant.
+
+Tags allow more selective queries without requiring the event store to inspect payloads.
+
+For example:
+
+- `StockReserved` tagged with `ProductId:123`.
+- `StockAdjusted` tagged with `WarehouseId:5`.
+- `PaymentReceived` tagged with `AccountId:42`.
+
+A reservation for product 123 can then query only inventory events tagged for that product.
+
+Introduce tags when:
+
+- Broad queries read too many irrelevant events.
+- False conflicts are materially affecting throughput.
+- Event-type queries are too expensive.
+- The domain has stable query dimensions that are worth indexing.
+
+Tags are decisions made when events are written. Incorrect, missing, or inconsistently assigned tags can make queries incomplete and compromise correctness.
+
+Do not add tags speculatively before identifying a real need.
+
+## Relationship to Aggregates
+
+CCC/DCB does not make aggregates obsolete.
+
+Aggregates remain useful where business invariants naturally align with a cohesive object boundary.
+
+Command-context consistency is useful where consistency requirements vary by command and permanent aggregate boundaries would introduce unnecessary coupling.
+
+These approaches can coexist in a system. Select the appropriate consistency model for each domain or capability.
+
+Do not use command-context consistency merely to avoid writing aggregates, and do not impose aggregates when they do not naturally represent the business invariants.
