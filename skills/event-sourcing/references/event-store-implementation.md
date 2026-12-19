@@ -2,10 +2,12 @@
 
 A specialized event-store product is not mandatory. An append-only relational table can implement Event Sourcing, provided it supports the persistence, ordering, retrieval, and concurrency guarantees required by the chosen consistency model.
 
-There are two common implementation approaches:
+The event store is also more than a persistence mechanism. Its immutable event history can serve as the durable source for projections, internal capabilities, and external integration feeds.
 
-1. Stream-oriented persistence for aggregate-based Event Sourcing.
-2. Query-oriented persistence for command-context consistency and Dynamic Consistency Boundaries.
+There are two common persistence approaches:
+
+1. **Stream-oriented persistence:** Retrieves events by stream and appends using expected stream versions. Natural for aggregate-based Event Sourcing.
+2. **Query-oriented persistence:** Retrieves events using dynamic queries and appends conditionally against the history since a supplied position. Natural for Command-Context Consistency and Dynamic Consistency Boundaries.
 
 Do not force one model onto the other.
 
@@ -70,9 +72,9 @@ A global position is a separate concern, particularly for subscriptions and proj
 
 Do not assume a PostgreSQL sequence or `BIGSERIAL` value represents transaction commit order. Sequence values are allocated independently of transaction commit and can become visible out of order.
 
-If global positions are used as durable subscription checkpoints or as part of consistency validation, the store must guarantee that their ordering and visibility semantics are safe.
+If global positions are used as durable subscription checkpoints or consistency watermarks, the store must guarantee safe ordering and visibility semantics.
 
-See the query-oriented implementation below for a simple transactional event-log head.
+See the query-oriented implementation below for one simple transactional event-log head.
 
 ## 2. Query-Oriented Event Store
 
@@ -81,9 +83,9 @@ For CCC/DCB, commands query the historical facts relevant to their decisions and
 The event store needs to support:
 
 - Reading events matching a query.
-- Returning sequence positions with events.
+- Returning event sequence positions and a consistent high watermark.
 - Appending one or more events atomically.
-- Conditionally appending only when no matching event has appeared after a supplied sequence position.
+- Conditionally appending only when no matching event has appeared after a supplied position.
 
 The event store does not need to deserialize domain payloads when queries use only event types and tags.
 
@@ -127,6 +129,8 @@ VALUES (1, 0);
 CREATE TABLE events (
     position       BIGINT PRIMARY KEY,
     event_id       UUID NOT NULL UNIQUE,
+    stream_id      VARCHAR(150),
+    stream_version INT,
     event_type     VARCHAR(150) NOT NULL,
     schema_version INT NOT NULL DEFAULT 1,
     payload        BYTEA NOT NULL,
@@ -135,6 +139,11 @@ CREATE TABLE events (
     recorded_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX events_stream_version_unique
+    ON events (stream_id, stream_version)
+    WHERE stream_id IS NOT NULL
+      AND stream_version IS NOT NULL;
+
 CREATE INDEX events_type_position_idx
     ON events (event_type, position);
 
@@ -142,15 +151,17 @@ CREATE INDEX events_tags_idx
     ON events USING GIN (tags);
 ```
 
+The `stream_id` and `stream_version` columns are optional. They are used when the domain requires stream-oriented reconstruction or per-stream concurrency. Query-oriented implementations do not inherently need them.
+
 The payload is stored as bytes so the event store does not need to understand its contents.
 
-Tags are available for more selective queries when needed. Initially, a type-only implementation may use an empty tag collection.
+Tags are available for more selective queries when needed. A type-only implementation may use an empty tag collection.
 
 The `event_log_head` row establishes a globally serialized append position.
 
 Every append transaction must acquire and hold this row's lock until commit. Positions are assigned transactionally while this lock is held.
 
-This deliberately serializes writes. It is a simple starting implementation, not an ideal architecture for every throughput requirement.
+This deliberately serializes writes. It is a correctness-first starting implementation, not an ideal architecture for every throughput requirement.
 
 ### Enforce Append-Only Access
 
@@ -170,7 +181,7 @@ Do not grant unrestricted table modification permissions to application code.
 
 A command must obtain its event data and high watermark from the same consistent database snapshot.
 
-For the simple PostgreSQL implementation, use a `REPEATABLE READ` read transaction:
+For the simple PostgreSQL implementation, use a `REPEATABLE READ` transaction:
 
 ```sql
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ;
@@ -194,6 +205,8 @@ The high watermark is the position visible in that snapshot, not the position of
 A command may match no events and still needs a high watermark.
 
 For multiple or chained reads, capture the watermark before the first read and use it consistently throughout construction of the command context.
+
+A global position must never be interpreted as proof of causal ordering between independent events. It establishes a well-defined serialization order.
 
 ## 5. Atomic Conditional Append
 
@@ -252,19 +265,15 @@ Do not perform the validation query before acquiring the lock.
 
 Do not allow another write path to bypass the lock.
 
-The lock serializes append operations, so once a transaction owns it, no other conforming append can insert a relevant event until the transaction commits.
+The lock serializes append operations. Once a transaction owns it, no other conforming append can insert a relevant event until the transaction commits.
 
 The head-row update and inserted events commit together. Therefore, positions represent a well-defined committed append order.
-
-This avoids the late-commit problem associated with independently allocated sequence values.
 
 ### Performance Trade-Off
 
 A single global append lock limits concurrent write throughput.
 
-It is useful because it makes correctness easy to establish and reason about.
-
-It can be entirely adequate for relatively low-volume business applications.
+It is useful because it makes correctness easy to establish and reason about. It can be entirely adequate for relatively low-volume business applications.
 
 When contention becomes measurable, consider a more sophisticated implementation that preserves the same guarantees.
 
@@ -276,7 +285,7 @@ Alternatives include carefully designed serializable transactions, predicate-loc
 
 A DCB-compatible query may filter by event types and tags.
 
-Multiple query items are combined with OR semantics.
+Multiple query items are combined with OR semantics. Within a query item, event types and tags are combined according to the DCB specification.
 
 For a simple event-type-only query:
 
@@ -296,60 +305,259 @@ Type-only queries allow the store to keep the payload opaque.
 
 For the formal query-item and append-condition semantics, follow the [DCB specification](https://dcb.events/specification/).
 
-## 7. Polling and Subscriptions
+## 7. Event History as a Durable Feed
 
-A projection or reactor can poll the event log using its durable checkpoint.
+The authoritative event history can serve as a durable feed for internal capabilities and external systems.
 
-Conceptually:
+An event store does not need to publish messages itself. A background consumer can read committed events and forward selected events to other systems.
+
+Each consumer maintains its own durable checkpoint.
+
+For example:
+
+- An order-status projection maintains its own position.
+- An inventory integration feed maintains a separate position.
+- A reporting projection maintains another position.
+
+Advancing one consumer's checkpoint must not affect any other consumer.
+
+### Consumer Checkpoints
+
+A minimal checkpoint table:
+
+```sql
+CREATE TABLE consumer_checkpoints (
+    consumer_name VARCHAR(150) PRIMARY KEY,
+    last_position BIGINT NOT NULL DEFAULT 0,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+A consumer reads events after its checkpoint in event-position order:
 
 ```sql
 SELECT *
 FROM events
-WHERE position > :last_seen
+WHERE position > :last_position
 ORDER BY position
 LIMIT :batch_size;
 ```
 
-With the transactional head-position implementation, positions reflect append commit order, so a consumer can advance its checkpoint without skipping a late-committing event with an earlier allocated position.
+When the consumer filters event types, it must still advance its checkpoint over the entire scanned range, including events that do not match its filter.
 
-A consumer should:
+Otherwise, it may repeatedly scan the same irrelevant events.
 
-1. Read a batch after its checkpoint.
-2. Process the events.
-3. Persist projection changes and the new checkpoint transactionally where possible.
-4. Resume from the last committed checkpoint after failure.
+Use a stable consumer identity across restarts.
 
-Delivery should be assumed to be at least once unless stronger guarantees have been explicitly implemented.
+A new consumer needs an explicit starting policy:
 
-Consumers must be idempotent.
+- Start at position zero to replay the available history.
+- Start at a recorded registration watermark to receive only subsequent events.
+- Start at another approved position when a migration or backfill requires it.
 
-## 8. When to Introduce More Infrastructure
+Do not assume all new consumers should replay the complete history. Replaying events that trigger external actions can repeat business effects.
 
-Do not begin with every possible event-store feature.
+### Projection Consumers
 
-A simple implementation may need only:
+A projection consumer should persist its derived changes and checkpoint atomically whenever both reside in the same transactional database.
 
-- Immutable event records.
-- Event types.
-- A reliable ordering mechanism.
-- A read query.
-- An atomic append.
-- Conditional append validation.
+The processing sequence is:
 
-Add features when requirements justify them:
+1. Read a batch after the last committed checkpoint.
+2. Apply the events to the projection.
+3. Advance the checkpoint to the end of the scanned batch.
+4. Commit projection changes and checkpoint together.
 
-- Stream IDs and stream versions for aggregate-based persistence.
-- Tags for more selective queries.
-- Payload indexes for specific query requirements.
-- Projections for expensive reads.
-- Snapshots for expensive aggregate reconstruction.
-- More advanced partitioning and concurrency mechanisms for measured write contention.
+Conceptually:
 
-See `event-store-optimization.md`.
+```sql
+BEGIN;
 
-## 9. Integration Tests
+-- Lock/read the consumer checkpoint.
+SELECT last_position
+FROM consumer_checkpoints
+WHERE consumer_name = :consumer_name
+FOR UPDATE;
 
-Test the actual database semantics.
+-- Read the next batch and apply its projection changes.
+
+-- Advance only after successfully applying the batch.
+UPDATE consumer_checkpoints
+SET last_position = :batch_end_position,
+    updated_at = now()
+WHERE consumer_name = :consumer_name;
+
+COMMIT;
+```
+
+The event read may happen outside this transaction because the source events are immutable. The projection changes and checkpoint update must still be one atomic destination-side operation.
+
+If the transaction fails, neither the projection updates nor the checkpoint advance should persist.
+
+If projection state and checkpoints cannot share a transaction, use idempotent projection updates and a reliable recovery strategy. Never advance the checkpoint before the corresponding state changes are safely applied.
+
+### Rebuilding Projections
+
+A projection can be discarded and rebuilt from the authoritative event history.
+
+A new projection generation or temporary table can be populated while the existing projection remains available. Once rebuilding completes and the result is validated, switch readers to the new generation.
+
+Never let a projection rebuild automatically trigger external side effects.
+
+## 8. External Event Publication
+
+Publishing events to an external message broker is a separate responsibility from persisting events in the authoritative event store.
+
+A feed can:
+
+1. Load its checkpoint.
+2. Read new events in sequence order.
+3. Filter or translate the events it needs.
+4. Publish the corresponding integration messages.
+5. Advance its checkpoint after successful publication.
+
+Example:
+
+```php
+$position = $positions->load('inventory');
+
+foreach ($eventStore->readAfter($position, limit: 100) as $record) {
+    if ($record->type === 'OrderPlaced') {
+        $message = $translator->toIntegrationMessage($record);
+
+        $bus->publish($message);
+    }
+
+    // Save after publishing or deliberately skipping this record.
+    $positions->save('inventory', $record->position);
+    $position = $record->position;
+}
+```
+
+The feed must advance over every scanned event, including events it deliberately filters out.
+
+### At-Least-Once Delivery
+
+There is still a failure window between external publication and checkpoint persistence.
+
+If the broker accepts the message but the feed crashes before saving its checkpoint, the event will be published again after recovery.
+
+This is at-least-once delivery.
+
+Do not save the checkpoint before publishing. Doing so can lose a message if the process crashes between checkpoint persistence and broker publication.
+
+Use:
+
+- Stable event IDs.
+- Durable broker acknowledgments.
+- Idempotent consumers.
+- Consumer-side deduplication where necessary.
+- Explicit retry and failure-handling policies.
+
+Do not claim exactly-once end-to-end delivery merely because the event store has unique event IDs or the broker supports idempotent producers.
+
+### Event Feeds Versus Transactional Outboxes
+
+When the event store is authoritative, the event history can serve as the durable publication source.
+
+There is no need to create a second outbox record for every business fact merely to ensure that it is eventually published.
+
+However, the Transactional Outbox Pattern remains appropriate when:
+
+- Conventional database persistence is authoritative.
+- A transaction must atomically update application data and record an integration message.
+- A separately governed integration message must be durably persisted.
+- An external delivery contract needs its own immutable payload or version independent of internal domain events.
+
+An outbox may also be useful downstream of an event feed when an integration service needs to persist a translated message before delivering it through another infrastructure boundary.
+
+The event store and outbox are complementary when they have distinct responsibilities. Avoid using an outbox merely to duplicate authoritative domain events without a clear need.
+
+### Domain Events Versus Integration Events
+
+Do not automatically publish every internal domain event to external systems.
+
+An internal event may expose:
+
+- Implementation details.
+- Internal identifiers.
+- Sensitive information.
+- Domain structures that should not become public contracts.
+- Semantics that may evolve independently of external consumers.
+
+Use an anti-corruption or translation layer when external systems require a different message contract.
+
+The feed can read a domain event and produce an integration event:
+
+`OrderPlaced` → `SalesOrderSubmitted`
+
+The integration message should have its own versioning and compatibility policy.
+
+The translation must be deterministic for a given historical event and its recorded data. If a transformation requires external information, capture the necessary result or versioned configuration rather than relying on mutable external state during replay.
+
+## 9. Ordering Guarantees
+
+The event store must provide the ordering guarantee required by its consumers.
+
+A global event position establishes a serialization order within the event log. This does not necessarily imply a causal relationship between independent events.
+
+Consider:
+
+- Events for one order.
+- Events for a different order.
+- An inventory adjustment unrelated to either order.
+
+A global sequence may order all three, but that does not mean the first event caused the second or that the third must be processed after them for business correctness.
+
+### External Ordering
+
+A broker may partition messages by a key such as aggregate ID, account ID, or order ID.
+
+This can preserve order within a partition while allowing independent partitions to process concurrently.
+
+If the business requires global ordering, use a publication and broker strategy that explicitly preserves it. Do not assume multiple concurrent feed workers will preserve global order.
+
+For many domains, per-aggregate or per-business-entity order is sufficient.
+
+Include stream identifiers and stream versions when consumers need to detect gaps or enforce per-stream ordering.
+
+## 10. Durable History and Retention
+
+An authoritative event history should not be treated as a transient message queue.
+
+Publishing an event does not make it disposable.
+
+A consumer's successful processing checkpoint does not authorize deleting the source event.
+
+The full history may be needed for:
+
+- Rebuilding projections.
+- New consumers.
+- Temporal queries.
+- Auditing.
+- Historical corrections.
+- Debugging.
+- Reprocessing after a bug fix.
+
+Any archival, retention, or deletion policy must account for these requirements and the application's legal obligations.
+
+Do not apply message-queue cleanup semantics to authoritative event history.
+
+## 11. Global Position Caveat
+
+Do not assume PostgreSQL `BIGSERIAL` or sequence values represent transaction commit order.
+
+Sequence values are allocated independently of transaction commit. A transaction that obtains an earlier sequence value can commit after a transaction that obtained a later value.
+
+If consumers advance durable checkpoints based on position, this can cause events to be skipped.
+
+The transactional event-log head described above avoids this by serializing appends and assigning positions while holding a lock until commit.
+
+Other implementations can use different mechanisms, but they must demonstrate equivalent safe ordering and checkpoint behavior.
+
+## 12. Integration Tests
+
+Test the actual database and messaging semantics.
 
 At minimum:
 
@@ -362,8 +570,12 @@ At minimum:
 - Concurrent appends cannot produce duplicate or incorrectly ordered positions.
 - A projection checkpoint cannot cause an event to be skipped.
 - A process restart can safely resume event consumption.
+- A crash after message publication but before checkpoint persistence produces a duplicate, not message loss.
+- External consumers correctly handle duplicate event IDs.
+- A newly registered consumer follows its selected replay or live-only policy.
+- Multiple feed workers cannot silently violate required event ordering.
 
-Sequential unit tests cannot prove conditional-append correctness. Deliberately interleave concurrent transactions in integration tests.
+Sequential unit tests cannot prove conditional-append correctness or reliable external delivery. Deliberately interleave concurrent transactions and simulate process failures.
 
 ## Further Reading
 
