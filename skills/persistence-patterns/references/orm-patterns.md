@@ -2,6 +2,8 @@
 
 These patterns are **not patterns you should have to implement** if you use an ORM. Modern ORMs already implement them internally. The value here is *literacy*: knowing what these patterns are, what tradeoffs they carry, and how your ORM exposes them — so you can select an ORM whose persistence model aligns with your application's complexity and domain model, and use its features deliberately instead of fighting them.
 
+Doctrine and Eloquent are used below as concrete examples of the Data Mapper and Active Record styles. The patterns and tradeoffs apply to other PHP ORMs too: Cycle ORM and Laminas Db sit closer to Doctrine's explicit Data Mapper style, while CakePHP's ORM and Yii's ActiveRecord follow the Eloquent pattern.
+
 > Architectural decisions about these patterns should focus on **ORM selection and configuration**, not reimplementation. If you find yourself hand-rolling a Unit of Work or an Identity Map, you have almost certainly chosen the wrong tool (or the wrong layer for the job).
 
 They split into two groups:
@@ -65,6 +67,6 @@ A small value object is mapped to columns of the owning object's table rather th
 ## In This Skill Set
 
 - These sit *on top of* the [Data Source spectrum](data-source-patterns.md): Unit of Work, Identity Map, and Lazy Loading are how an Active Record or Data Mapper ORM behaves at runtime; the structural patterns describe how either style maps object structure to tables.
-- A [Data Mapper](data-mapper.md) ORM (e.g., Doctrine) tends to expose these patterns explicitly and richly; an [Active Record](active-record.md) ORM (e.g., Eloquent) hides much of it behind the model. Your choice of ORM is partly a choice of *how visible these patterns are to you*.
+- A [Data Mapper](data-mapper.md) ORM (e.g., Doctrine, Cycle ORM) tends to expose these patterns explicitly and richly; an [Active Record](active-record.md) ORM (e.g., Eloquent, CakePHP, Yii) hides much of it behind the model. Your choice of ORM is partly a choice of *how visible these patterns are to you*.
 - Prefer configuring and using these features over reimplementing them. If a pattern here is missing from your ORM, that is a selection signal — not an invitation to build it by hand.
 - For the patterns that surround the ORM rather than live inside it — Metadata Mapping, Query Object, Repository, Value Object — see [Object-Relational Architecture Patterns](orm-architecture-patterns.md).

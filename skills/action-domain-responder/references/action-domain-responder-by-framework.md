@@ -18,7 +18,7 @@ The universal goal, regardless of framework:
 ## Symfony
 
 - **Action.** A controller method or invokable controller. Symfony's structure already fits Action-Domain-Responder: thin controllers whose "only job is to convert request → handler input → response" (see [symfony.md](../../framework-integration/references/symfony.md)). Prefer one invokable controller per route.
-- **Domain.** Application Services / handlers receive validated DTOs or command objects built from the `Request`, then delegate the decision to the domain. In rule-heavy areas that’s a Doctrine entity acting as the aggregate (see [symfony.md](../../framework-integration/references/symfony.md)). Invariants never live in the controller or the handler.
+- **Domain.** Application Services / handlers receive validated DTOs or command objects built from the `Request`, then delegate the decision to the domain. In rule-heavy areas that’s a Doctrine entity — or an entity from Cycle ORM or another Data Mapper — acting as the aggregate when its invariants remain plain-PHP testable (see [symfony.md](../../framework-integration/references/symfony.md)). With an Active Record ORM, keep the entity an adapter, not the domain. Invariants never live in the controller or the handler.
 - **Responder.** `AbstractController` helpers (`$this->render()`, `$this->json()`) tempt you to build the response in the controller. Move response construction into a Responder that returns a `Response` (set status, headers, cookies, and the rendered body). For APIs, a Responder that serializes a DTO and sets the content-type keeps the Action free of presentation.
 
 ## Slim

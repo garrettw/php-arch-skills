@@ -114,7 +114,7 @@ final class ProcessPaymentHandler
 }
 ```
 
-With Doctrine, make flush/commit ordering explicit at the application transaction boundary. Do not dispatch domain events from ORM lifecycle callbacks.
+With any Unit-of-Work ORM (Doctrine, Cycle ORM), make flush/commit ordering explicit at the application transaction boundary and do not dispatch domain events from ORM lifecycle callbacks. With Active Record ORMs (Eloquent, CakePHP, Yii), keep dispatch out of model events and save hooks, and ensure the explicit transaction covers both the model writes and the handler work. With Doctrine, discard a closed EntityManager after a flush failure and rollback.
 
 ## 4. Branch B: Durable Publication with Outbox (Integration Path)
 

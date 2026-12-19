@@ -147,6 +147,13 @@ For security guidance, standards bodies and specialist practitioners should take
 
 ## Relationship to the repository
 
+The skills distill established, framework-agnostic software-design literature into a curated synthesis for AI agents, not original research. In particular:
+
+- **Martin Fowler, *Patterns of Enterprise Application Architecture* (PoEAA / the EAA Catalog)** is the foundation for the boundary-protection patterns (Remote Facade, DTO, Gateway, Mapper, Special Case, Plugin), the data-source spectrum (Table/Row Data Gateway, Active Record, Data Mapper), and the Object-Relational patterns (Unit of Work, Identity Map, etc.).
+- **Martin Fowler's bliki and articles** inform the modernization patterns: [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html), [Patterns of Legacy Displacement](https://martinfowler.com/articles/patterns-legacy-displacement/) (Transitional Architecture, Event Interception, Legacy Mimic, Divert the Flow, Revert to Source, Feature Parity, Legacy Seam, Conway's Law), and [uncovering mainframe seams](https://martinfowler.com/articles/uncovering-mainframe-seams.html).
+- **Gamma, Helm, Johnson & Vlissides, *Design Patterns* (the "Gang of Four")** provide the GoF pattern references in the domain, application-layer, persistence, dependency-injection, and event-sourcing skills (Strategy, Factory, Builder, Template Method, Composite, State, Memento, Visitor, Mediator, Observer).
+- **Paul M. Jones, Action-Domain-Responder** is the basis for the `action-domain-responder` skill, including the "Web MVC is really Model 2" correction distilled from [MVC-MODEL-2](https://github.com/pmjones/adr/blob/master/MVC-MODEL-2.md).
+
 The sources above potentially inform these skills:
 
 - `php-domain-modeling`

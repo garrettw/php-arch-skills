@@ -18,7 +18,7 @@ Two defining characteristics:
 
 A system that writes audit records or publishes domain events while relying on mutable database records as its actual source of truth is not necessarily event-sourced.
 
-A specialized product is not required. An append-only table in PostgreSQL or another relational database can implement Event Sourcing, provided it correctly supports the necessary persistence, retrieval, ordering, and concurrency guarantees.
+A specialized product is not required. An append-only table in PostgreSQL, MySQL/MariaDB, or another relational database can implement Event Sourcing, provided it correctly supports the necessary persistence, retrieval, ordering, and concurrency guarantees.
 
 **Do not assume Event Sourcing requires complex infrastructure.** A small append-only event log with conditional appends can be a legitimate starting implementation. Aggregates, tags, projections, snapshots, and specialized infrastructure are introduced when the domain or measured workload warrants them.
 

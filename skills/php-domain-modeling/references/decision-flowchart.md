@@ -28,7 +28,7 @@ Use a **Table Module** — the middle option between Transaction Script and Doma
 
 ### If any of #2–#5 is YES (behavior outweighs procedure):
 Use a **rich domain model**. Decide persistence separately:
-- Prefer a rich **ORM-mapped entity/aggregate** when it can protect its invariants and be tested in plain PHP without booting the framework or database. Doctrine attributes/metadata alone do not prevent this.
+- Prefer a rich **ORM-mapped entity/aggregate** when it can protect its invariants and be tested in plain PHP without booting the framework or database. Mapping attributes or metadata alone (Doctrine, Cycle ORM, or another Data Mapper) do not prevent this; with an Active Record ORM (Eloquent, CakePHP, Yii), the model base class is the main obstacle, so verify the rule works without it.
 - Use a **separate domain model + mappers/repositories** when the domain representation must differ fundamentally from the schema (#4), or ORM runtime behavior — lazy loading, callbacks, dirty tracking, UnitOfWork — would compromise invariants or make the core rule hard to test (#5). Do not maintain two 1:1 synchronized entity layers without a concrete reason.
 - Keep the decision style consistent with the workflow in `SKILL.md`; a rich ORM entity is a legitimate rich-domain outcome, not a half-measure.
 
@@ -59,8 +59,8 @@ A rich ORM-mapped entity avoids the duplicate layers and mapper changes, but sti
 ## ORM Runtime Signals
 
 A rich ORM entity is not automatically safe. Watch for:
-- Invariants that only pass with a booted EntityManager, database, or loaded lazy association.
-- Business rules in lifecycle callbacks (`prePersist`, `preUpdate`, `onFlush`) or ORM event listeners.
+- Invariants that only pass with a booted ORM session (Doctrine `EntityManager`, Cycle `ORM`, or an Active Record connection), database, or loaded lazy association.
+- Business rules in lifecycle callbacks or model events (`prePersist`, `preUpdate`, `onFlush`, Doctrine event listeners; Eloquent `saving`/`saved` events; Active Record `beforeSave`/`afterSave` hooks).
 - Value objects or IDs that force hidden database lookups during construction or comparison.
 - Tests that mock repositories or flush a database just to verify a domain rule.
 

@@ -17,7 +17,7 @@ Rich persistence (Mapper + Repository) is only worth the ceremony when the appli
 
 A library or package that simply exposes data objects should not include mappers or repository interfaces.
 
-A lean ORM entity and a rich domain object are not an either/or choice for the whole application. A Doctrine entity can itself carry rich behavior when its invariants are testable in plain PHP; introduce a separate mapped domain model only when the representation must diverge or ORM runtime behavior compromises invariants. See `php-domain-modeling`, workflow 2, for the ORM middle path and Doctrine runtime caveats.
+A lean ORM entity and a rich domain object are not an either/or choice for the whole application. An ORM entity can itself carry rich behavior when its invariants are testable in plain PHP: this fits Data Mapper ORMs such as Doctrine or Cycle ORM directly, and Active Record ORMs (Eloquent, CakePHP, Yii) only if the rules remain testable without the model base class. Introduce a separate mapped domain model only when the representation must diverge or ORM runtime behavior compromises invariants. See `php-domain-modeling`, workflow 2, for the ORM middle path and runtime caveats for Doctrine and other ORMs.
 
 ## Data Source Spectrum & Gateway vs Repository
 Persistence structure is a separate axis from domain-logic style. There is a progression of increasing separation between business logic and storage: **Table Data Gateway → Row Data Gateway → Active Record → Data Mapper**. Pick the lightest one that fits the area: a [Table Data Gateway](references/table-data-gateway.md) for rows with no behavior, [Active Record](references/active-record.md) for CRUD-heavy areas with modest rules, and a [Data Mapper](references/data-mapper.md) when a rich domain model must stay free of persistence concerns. Avoid Row Data Gateway in new code. [data-source-patterns.md](references/data-source-patterns.md) is the full treatment of the spectrum, its philosophy, and when Active Record has outgrown its limits.
@@ -52,7 +52,7 @@ If you must map between a rich domain object and an ORM entity:
 
 ### 3. Introducing Repository Interfaces
 If creating a new repository:
-1. **Apply the interface rule** in `dependency-injection` (workflow 1). In a layered or hexagonal area, an Application handler depends on the repository while its implementation lives in Infrastructure. Introduce a `[Name]Repository` interface in the Domain layer as a driven port, even with one implementation, and name the implementation after its technology (`Doctrine[Name]Repository`, `Pdo[Name]Repository`); see the naming note in `dependency-injection`, workflow 1.
+1. **Apply the interface rule** in `dependency-injection` (workflow 1). In a layered or hexagonal area, an Application handler depends on the repository while its implementation lives in Infrastructure. Introduce a `[Name]Repository` interface in the Domain layer as a driven port, even with one implementation, and name the implementation after its technology (`Doctrine[Name]Repository`, `Eloquent[Name]Repository`, `Pdo[Name]Repository`); see the naming note in `dependency-injection`, workflow 1.
 2. **In a lean area** (Transaction Script, lean ORM, no ports and adapters), create only a concrete `[Name]Repository`.
 3. **Per Aggregate.** Design repositories per aggregate root, not per database table. A single aggregate should be loaded and saved through one repository.
 

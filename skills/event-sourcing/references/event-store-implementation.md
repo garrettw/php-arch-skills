@@ -43,6 +43,38 @@ CREATE INDEX events_stream_idx
     ON events (stream_id, stream_version);
 ```
 
+A MySQL/MariaDB equivalent (InnoDB) is shown below. MySQL has no array type, so tags move to a child table; use `LONGBLOB` instead of `JSON` if the payload must stay opaque bytes. `CHAR(36)` holds a text UUID; `BINARY(16)` is more compact. MariaDB treats `JSON` as an alias for `LONGTEXT` with JSON validation.
+
+```sql
+CREATE TABLE events (
+    position       BIGINT NOT NULL AUTO_INCREMENT,
+    event_id       CHAR(36) NOT NULL,
+    stream_id      VARCHAR(150) NOT NULL,
+    stream_version INT NOT NULL,
+    event_type     VARCHAR(150) NOT NULL,
+    schema_version INT NOT NULL DEFAULT 1,
+    payload        JSON NOT NULL,
+    metadata       JSON NOT NULL,
+    recorded_at    DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+
+    PRIMARY KEY (position),
+    UNIQUE KEY events_event_id_unique (event_id),
+    UNIQUE KEY events_stream_version_unique (stream_id, stream_version)
+) ENGINE=InnoDB;
+
+CREATE TABLE event_tags (
+    event_position BIGINT NOT NULL,
+    tag            VARCHAR(150) NOT NULL,
+
+    PRIMARY KEY (event_position, tag),
+    KEY event_tags_tag_idx (tag),
+    CONSTRAINT event_tags_event_fk FOREIGN KEY (event_position)
+        REFERENCES events (position) ON DELETE CASCADE
+) ENGINE=InnoDB;
+```
+
+On MySQL 8.0.17+, a JSON array column with a multi-valued index is an alternative to the tag table; MariaDB has no multi-valued JSON index, so use the tag table or a generated column for scalar lookups. `DATETIME(6)` stores no zone and avoids the 2038 limit of `TIMESTAMP`; set the session time zone to UTC (or write UTC explicitly) so `CURRENT_TIMESTAMP(6)` and application values agree. Write `metadata` explicitly on insert (for example `'{}'`) rather than depending on a JSON column default, which differs across versions.
+
 The unique `(stream_id, stream_version)` constraint prevents two writers from successfully appending different events at the same stream version.
 
 An optimistic append:
@@ -71,6 +103,8 @@ A stream version provides a well-defined order within an individual stream.
 A global position is a separate concern, particularly for subscriptions and projections consuming events across streams.
 
 Do not assume a PostgreSQL sequence or `BIGSERIAL` value represents transaction commit order. Sequence values are allocated independently of transaction commit and can become visible out of order.
+
+The same is true of MySQL/MariaDB `AUTO_INCREMENT` values. InnoDB allocates them before commit, and multi-row inserts (especially with interleaved auto-increment lock mode) can reserve values in an order different from both insertion and commit order.
 
 If global positions are used as durable subscription checkpoints or consistency watermarks, the store must guarantee safe ordering and visibility semantics.
 
@@ -113,9 +147,9 @@ The exact PHP interfaces are application-specific. The important requirement is 
 
 See [the DCB specification](https://dcb.events/specification/) for the formal event-store contract.
 
-## 3. Minimal Query-Oriented PostgreSQL Schema
+## 3. Minimal Query-Oriented Relational Schema
 
-A globally sequenced append-only log can begin with two tables.
+A globally sequenced append-only log can begin with two tables. PostgreSQL and MySQL/MariaDB versions follow.
 
 ```sql
 CREATE TABLE event_log_head (
@@ -151,6 +185,53 @@ CREATE INDEX events_tags_idx
     ON events USING GIN (tags);
 ```
 
+MySQL/MariaDB equivalent:
+
+```sql
+CREATE TABLE event_log_head (
+    id               TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+    current_position BIGINT NOT NULL
+) ENGINE=InnoDB;
+
+INSERT INTO event_log_head (id, current_position)
+VALUES (1, 0);
+
+CREATE TABLE events (
+    position       BIGINT NOT NULL,
+    event_id       CHAR(36) NOT NULL,
+    stream_id      VARCHAR(150) NULL,
+    stream_version INT NULL,
+    event_type     VARCHAR(150) NOT NULL,
+    schema_version INT NOT NULL DEFAULT 1,
+    payload        LONGBLOB NOT NULL,
+    metadata       JSON NOT NULL,
+    recorded_at    DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+
+    PRIMARY KEY (position),
+    UNIQUE KEY events_event_id_unique (event_id),
+    UNIQUE KEY events_stream_version_unique (stream_id, stream_version),
+    KEY events_type_position_idx (event_type, position)
+) ENGINE=InnoDB;
+
+CREATE TABLE event_tags (
+    event_position BIGINT NOT NULL,
+    tag            VARCHAR(150) NOT NULL,
+
+    PRIMARY KEY (event_position, tag),
+    KEY event_tags_tag_idx (tag),
+    CONSTRAINT event_tags_event_fk FOREIGN KEY (event_position)
+        REFERENCES events (position) ON DELETE CASCADE
+) ENGINE=InnoDB;
+```
+
+Notes for the MySQL/MariaDB version:
+
+- No partial index is needed: both databases allow multiple `NULL` values in a `UNIQUE` index, so the optional stream columns behave as intended.
+- PostgreSQL's array `tags` column and GIN index become the `event_tags` child table. The `event_tags_tag_idx` index supports tag lookups.
+- Use `JSON` for queryable metadata; use `LONGBLOB` or `LONGTEXT` for an opaque payload. PostgreSQL `BYTEA` maps to `LONGBLOB`, and `JSONB` maps to `JSON` (MariaDB stores `JSON` as validated text).
+- A `CHECK (id = 1)` constraint is enforced in MySQL 8.0.16+ and MariaDB 10.2+. On older MySQL versions, enforce the singleton row in application code or a trigger.
+- MySQL cannot index JSON paths directly. If metadata or a JSON tag array must be indexed, add a generated column and index it, or use a multi-valued index on MySQL 8.0.17+.
+
 The `stream_id` and `stream_version` columns are optional. They are used when the domain requires stream-oriented reconstruction or per-stream concurrency. Query-oriented implementations do not inherently need them.
 
 The payload is stored as bytes so the event store does not need to understand its contents.
@@ -172,6 +253,8 @@ For example:
 ```sql
 REVOKE UPDATE, DELETE ON events FROM app_user;
 ```
+
+MySQL/MariaDB use account-and-database scoped grants, for example `REVOKE UPDATE, DELETE ON app_db.events FROM 'app_user'@'%';`.
 
 Use a database role with only the permissions required by the application.
 
@@ -231,6 +314,28 @@ ORDER BY position;
 COMMIT;
 ```
 
+For MySQL/MariaDB, start a consistent snapshot explicitly, because a plain `START TRANSACTION` establishes the InnoDB snapshot lazily on the first consistent read:
+
+```sql
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+START TRANSACTION WITH CONSISTENT SNAPSHOT;
+
+SELECT current_position
+FROM event_log_head
+WHERE id = 1;
+
+SELECT position, event_id, event_type,
+       schema_version, payload, metadata
+FROM events
+WHERE position <= :high_watermark
+  AND event_type IN (:event_types)
+ORDER BY position;
+
+COMMIT;
+```
+
+MySQL/MariaDB have no array parameters, so expand the type list into placeholders. Tags come from the `event_tags` table when the query needs them. InnoDB's `REPEATABLE READ` gives a snapshot to plain `SELECT` statements, but locking reads (`SELECT ... FOR UPDATE`) and writes read the latest committed data and may take gap locks. Do not rely on a snapshot for the append path.
+
 The high watermark is the position visible in that snapshot, not the position of the last matching event.
 
 A command may match no events and still needs a high watermark.
@@ -240,6 +345,8 @@ For multiple or chained reads, capture the watermark before the first read and u
 A global position must never be interpreted as proof of causal ordering between independent events. It establishes a well-defined serialization order.
 
 **Isolation matters.** Use a `REPEATABLE READ` (or stronger) consistent snapshot for reading the high watermark and matching events. Use `READ COMMITTED` for the lock-then-check append transaction so the validation query sees commits that completed before the lock was acquired. Do not mix snapshot levels or read a watermark outside the snapshot that produced the event data: an inconsistent read can admit a decision based on stale facts.
+
+In MySQL/MariaDB, set the isolation level per transaction before beginning it (`SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION;`). `READ COMMITTED` also avoids the gap locks that InnoDB takes for many `REPEATABLE READ` locking reads, reducing deadlock risk on the serialized append path. Plan for `innodb_lock_wait_timeout` and deadlock retries either way.
 
 ## 5. Atomic Conditional Append
 
@@ -288,6 +395,7 @@ COMMIT;
 The example illustrates the required ordering. The actual implementation must:
 
 - Use `READ COMMITTED` for the lock-then-check transaction so the subsequent validation query sees commits that completed before the lock was acquired.
+- In MySQL/MariaDB, `SELECT ... FOR UPDATE` on the singleton head row provides the same serialization. Expand `ANY(:relevant_event_types)` into an `IN (...)` list, and keep the transaction short because it holds an InnoDB row lock until commit.
 - Make every append path use the same head-row locking protocol.
 - Validate the conditional query after acquiring the lock.
 - Insert the entire event batch and update the head in the same transaction.
@@ -330,7 +438,7 @@ WHERE position <= :high_watermark
 ORDER BY position;
 ```
 
-For a query involving tags, add the appropriate tag conditions.
+For a query involving tags, add the appropriate tag conditions (on MySQL/MariaDB, join `event_tags` and expand the type filter into `IN (...)`).
 
 Do not introduce JSON payload inspection as a default requirement.
 
@@ -365,6 +473,19 @@ CREATE TABLE consumer_checkpoints (
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ```
+
+MySQL/MariaDB equivalent:
+
+```sql
+CREATE TABLE consumer_checkpoints (
+    consumer_name VARCHAR(150) NOT NULL PRIMARY KEY,
+    last_position BIGINT NOT NULL DEFAULT 0,
+    updated_at    DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+        ON UPDATE CURRENT_TIMESTAMP(6)
+) ENGINE=InnoDB;
+```
+
+In the checkpoint SQL below, replace PostgreSQL `now()` with `CURRENT_TIMESTAMP(6)` on MySQL/MariaDB. `SELECT ... FOR UPDATE` works on both; `SKIP LOCKED` requires MySQL 8.0+ or MariaDB 10.6+, so older versions need a lease/claim column or a single-worker lock instead.
 
 A consumer reads events after its checkpoint in event-position order:
 
@@ -603,6 +724,8 @@ Do not assume PostgreSQL `BIGSERIAL` or sequence values represent transaction co
 
 Sequence values are allocated independently of transaction commit. A transaction that obtains an earlier sequence value can commit after a transaction that obtained a later value.
 
+MySQL/MariaDB `AUTO_INCREMENT` has the same flaw: InnoDB reserves values before commit, so an earlier value can become visible after a later one. Multi-row inserts and interleaved auto-increment lock mode can also allocate values out of statement order.
+
 If consumers advance durable checkpoints based on position, this can cause events to be skipped.
 
 The transactional event-log head described above avoids this by serializing appends and assigning positions while holding a lock until commit.
@@ -634,3 +757,6 @@ Sequential unit tests cannot prove conditional-append correctness or reliable ex
 ## Further Reading
 
 - [PostgreSQL Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
+- [MySQL InnoDB Transaction Isolation Levels](https://dev.mysql.com/doc/refman/8.0/en/innodb-transaction-isolation-levels.html)
+- [MySQL InnoDB AUTO_INCREMENT Lock Modes](https://dev.mysql.com/doc/refman/8.0/en/innodb-auto-increment-handling.html)
+- [MariaDB Transaction Isolation Levels](https://mariadb.com/kb/en/set-transaction/)
