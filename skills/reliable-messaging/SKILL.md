@@ -1,12 +1,16 @@
 ---
 name: reliable-messaging
-description: Use this skill when designing asynchronous communication, publishing domain events, consuming messages, or coordinating work across transactions and bounded contexts in PHP applications. Covers delivery guarantees, outbox/inbox patterns, idempotency, retries, ordering, and sagas.
+description: Use this skill when designing asynchronous delivery or consuming messages in PHP. Covers transactional outbox/inbox, idempotency, retries, ordering, schema evolution, and sagas. For event naming and in-process same-transaction dispatch, use domain-events; for authoritative event history and replay feeds, use event-sourcing.
 ---
 
 # Reliable Messaging in PHP Applications
 
+This skill is the canonical reference for asynchronous delivery mechanics. Event meaning and dispatch timing belong to [domain-events](../domain-events/SKILL.md); authoritative event history belongs to [event-sourcing](../event-sourcing/SKILL.md).
+
 ## When to Use Asynchronous Messaging (and When NOT to)
-Messaging introduces eventual consistency, operational failure modes, and more difficult debugging. Use it when work can complete independently, a consumer must scale or fail independently, or a bounded-context boundary should be asynchronous. Keep work synchronous when the caller needs an immediate result and one transaction can safely own the operation.
+Messaging introduces eventual consistency, operational failure modes, and more difficult debugging. Use it when work can complete independently, a consumer must scale or fail independently, or a bounded-context boundary should be asynchronous.
+
+Keep work synchronous when the caller needs an immediate result and one transaction can safely own the operation.
 
 | Use Asynchronous Messaging For                                    | Prefer Synchronous Work For                                |
 |-------------------------------------------------------------------|------------------------------------------------------------|
@@ -18,7 +22,9 @@ Do not introduce a broker simply to make code appear decoupled. First define wha
 
 ## Delivery Guarantees
 
-Assume a message can be delivered more than once. Most practical brokers provide at-least-once delivery; a consumer may finish its work and crash before acknowledging the message. "Exactly once" across a database and broker is not a general guarantee. Design for duplicate delivery with idempotent consumers and durable deduplication.
+Assume a message can be delivered more than once. Most practical brokers provide at-least-once delivery: a consumer may finish its work and crash before acknowledging the message.
+
+"Exactly once" across a database and broker is not a general guarantee. Design for duplicate delivery with idempotent consumers and durable deduplication.
 
 ## Numbered Workflows
 
@@ -27,7 +33,9 @@ If a state change and a message must agree:
 1. **Write atomically.** Persist the aggregate changes and an outbox record in the same database transaction.
 2. **Publish separately.** A worker claims unpublished outbox records, publishes them, and marks them delivered only after broker confirmation.
 3. **Expect duplicates.** A crash after publish but before marking delivered causes a repeat; consumers must be idempotent.
-4. **Retain and observe.** Keep enough delivery state for retries and diagnosis, and define how old outbox rows are archived or removed. Apply data minimization and retention to outbox payloads, message logs, and dead letters too: durable copies can outlive the primary record. Protect any required personal data and define deletion or crypto-shredding consistent with [security-architecture](../security-architecture/SKILL.md).
+4. **Retain and observe.** Keep enough delivery state for retries and diagnosis, and define how old outbox rows are archived or removed.
+   - Apply data minimization and retention to outbox payloads, message logs, and dead letters too: durable copies can outlive the primary record.
+   - Protect any required personal data and define deletion or crypto-shredding consistent with [security-architecture](../security-architecture/SKILL.md).
 
 Do not publish to the broker before the database commit, or commit the database and then publish without an outbox. Either ordering can lose a message or expose an event for state that never committed. See [transaction-boundaries.md](../persistence-patterns/references/transaction-boundaries.md).
 
@@ -41,7 +49,9 @@ If processing a message changes durable state:
 An in-memory flag or cache entry is not sufficient deduplication for business effects; it can disappear or expire while a broker still retries the message.
 
 ### 3. Handling Retries and Poison Messages
-For transient failures, retry with bounded exponential backoff and jitter. Set a maximum attempt count and maximum message age. Classify permanent failures (invalid payload, unsupported schema, invariant violation) so they do not retry forever. After exhaustion, route the message to a dead-letter/quarantine path with the original payload, failure details, and correlation identifiers; provide a safe replay procedure after correction.
+For transient failures, retry with bounded exponential backoff and jitter. Set a maximum attempt count and maximum message age. Classify permanent failures (invalid payload, unsupported schema, invariant violation) so they do not retry forever.
+
+After exhaustion, route the message to a dead-letter/quarantine path with the original payload, failure details, and correlation identifiers. Provide a safe replay procedure after correction.
 
 Do not swallow exceptions and acknowledge a message as successful when its required work did not complete. Conversely, do not retry permanent failures without a policy: that creates noisy, stuck queues and can repeat harmful side effects.
 
@@ -52,7 +62,9 @@ Do not swallow exceptions and acknowledge a message as successful when its requi
 - Publish facts in the source context's language. Consumers translate those facts into their own commands and models; do not share ORM entities or internal classes.
 
 ### 5. Coordinating Multi-Step Work
-Use a saga/process manager when a business workflow spans independently committed steps and needs timeouts, durable progress, and compensation. Record each step and its outcome; make forward and compensating actions idempotent. Compensation is a new business action, not a rollback of an already committed remote transaction.
+Use a saga/process manager when a business workflow spans independently committed steps and needs timeouts, durable progress, and compensation. Record each step and its outcome; make forward and compensating actions idempotent.
+
+Compensation is a new business action, not a rollback of an already committed remote transaction.
 
 If the workflow is short and belongs to one database, prefer one local transaction. Do not use a saga as a substitute for a transaction the system can actually provide.
 

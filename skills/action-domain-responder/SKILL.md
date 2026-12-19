@@ -1,6 +1,6 @@
 ---
 name: action-domain-responder
-description: Use this skill when building server-side web/HTTP request handling, controllers, views, or templates in PHP frameworks, or when a framework's "MVC" terminology causes confusion about where logic belongs. Triggers on questions about controllers, the Web MVC pattern, Action-Domain-Responder, view/template separation, or keeping HTTP and framework concerns out of the domain.
+description: Use this skill when placing web/HTTP layer code — controllers, Actions, Responders, views/templates — in PHP frameworks, or when framework "MVC" terminology confuses where logic belongs. Covers Action-Domain-Responder and keeping HTTP concerns out of the domain. For use-case handlers, Service Layer, or CQRS, use application-layer.
 ---
 
 # Web Presentation Patterns for PHP
@@ -49,10 +49,16 @@ If adding a route/endpoint/controller in a PHP framework:
 - Never let the domain import the HTTP request/response, framework container, or view templating engine.
 - Never build the HTTP response directly inside the action (setting status, headers, or rendering the body) when a separate Responder keeps the seam clean.
 
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Compare frameworks and map Action, Domain, and Responder roles onto framework pieces | [action-domain-responder-by-framework.md](references/action-domain-responder-by-framework.md) |
+| Recognize the classic web presentation patterns the framework already provides | [classic-web-patterns.md](references/classic-web-patterns.md) |
+| Explain why "Web MVC" is not MVC and why Model 2 leads to fat controllers | [web-mvc-is-not-mvc.md](references/web-mvc-is-not-mvc.md) |
+
 ## Related Skills
 - [application-layer](../application-layer/SKILL.md): the Domain in Action-Domain-Responder includes the Application/Service layer (the Action delegates to it), but it also spans the DDD Domain layer — entities, policies, and invariants.
 - [infrastructure-boundaries](../infrastructure-boundaries/SKILL.md): the domain must stay free of framework and HTTP concerns; adapters sit at the same edge as the web layer.
 - [framework-integration](../framework-integration/SKILL.md): framework-specific mappings for keeping controllers thin across Laravel, Symfony, Slim, CakePHP, CodeIgniter, Yii, Laminas, Mezzio.
 - [distribution-patterns](../distribution-patterns/SKILL.md): a Remote Facade is the cross-process cousin of a web Action; both define an inbound boundary and must hold no domain logic.
-- [action-domain-responder-by-framework.md](references/action-domain-responder-by-framework.md): concrete steps to reach a proper Action-Domain-Responder split in each listed framework.
-- [classic-web-patterns.md](references/classic-web-patterns.md): the original patterns (Page/Front Controller, Template/Transform/Two Step View, Application Controller) as vocabulary for what the framework already provides.

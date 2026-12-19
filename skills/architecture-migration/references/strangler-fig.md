@@ -1,6 +1,10 @@
 # Strangler Fig Migration
 
-Martin Fowler's **Strangler Fig** is the umbrella pattern for the incremental, touched-area migrations this skill already prescribes. The name comes from a vine that grows around a host tree, gradually drawing on it until the host can be removed — leaving the fig in its shape. Applied to software: build new behavior *alongside* the legacy system, move behavior across piece by piece, and remove the legacy only once it carries nothing.
+Martin Fowler's **Strangler Fig** is the umbrella pattern for the incremental, touched-area migrations this skill already prescribes.
+
+The name comes from a vine that grows around a host tree, gradually drawing on it until the host can be removed — leaving the fig in its shape.
+
+Applied to software: build new behavior *alongside* the legacy system, move behavior across piece by piece, and remove the legacy only once it carries nothing.
 
 This is the antidote to the **big-bang rewrite**, which fails because replacements take too long, users can't wait for features, and much of the old behavior isn't actually wanted (so rebuilding it is waste).
 

@@ -1,6 +1,6 @@
 ---
 name: framework-integration
-description: Use this skill when applying clean-architecture, DDD, or hexagonal patterns inside a specific PHP framework. Provides framework-specific port mapping, adapter patterns, and pitfalls to avoid for Laravel, Symfony, Slim, CakePHP, CodeIgniter, Yii, Laminas, Mezzio, Zend Framework, and legacy/maintenance-mode frameworks. Triggers when a framework is named or when clean-architecture principles need framework-specific wiring guidance.
+description: Use this skill when applying clean-architecture, DDD, or hexagonal wiring inside a specific PHP framework (Laravel, Symfony, Slim, CakePHP, CodeIgniter, Yii, Laminas, Mezzio, Zend, legacy apps). Covers port-to-framework mapping, adapter placement, composition roots, and framework-specific pitfalls. Do not use it to choose a framework.
 ---
 
 # Framework Integration for Clean Architecture & DDD
@@ -11,28 +11,6 @@ Note that not every feature needs full DDD wiring. The [`php-domain-modeling`](.
 
 ## When to Apply This Guidance
 Use this skill when the project already decided which framework to use and needs to apply clean architecture patterns *within* that framework. Do not use it to choose a framework.
-
-## Available References
-
-| Category | Framework          | Reference File                   |
-|----------|--------------------|----------------------------------|
-| Modern   | Laravel            | `references/laravel.md`          |
-| Modern   | Symfony            | `references/symfony.md`          |
-| Modern   | Slim               | `references/slim.md`             |
-| Modern   | CakePHP 5.x        | `references/cakephp-5.md`        |
-| Modern   | CodeIgniter 4      | `references/codeigniter-4.md`    |
-| Modern   | Yii 3              | `references/yii-3.md`            |
-| Modern   | Laminas            | `references/laminas.md`          |
-| Modern   | Mezzio             | `references/mezzio.md`           |
-| Legacy   | Zend Framework 1   | `references/zend-framework-1.md` |
-| Legacy   | Zend Framework 2   | `references/zend-framework-2.md` |
-| Legacy   | CakePHP 2.x        | `references/cakephp-2.md`        |
-| Legacy   | CakePHP 3.x/4.x    | `references/cakephp-3-4.md`      |
-| Legacy   | Yii 1.1            | `references/yii-1.md`            |
-| Legacy   | Yii 2              | `references/yii-2.md`            |
-| Legacy   | CodeIgniter 3      | `references/codeigniter-3.md`    |
-
-Read the relevant reference file for framework-specific anti-patterns and guidance. The mapping table below applies across all frameworks.
 
 ## Port-to-Framework Mapping
 
@@ -68,4 +46,31 @@ The in-process event row covers framework event dispatchers for same-context rea
 - Never assume that "the framework does it" is a reason to skip clean-architecture boundaries in a complex, long-lived application.
 - Never put business logic directly in a framework controller, even for lighter patterns. Delegate to a Transaction Script or Table Module and keep the controller as a thin adapter.
 
-For the web/HTTP layer specifically — how the framework "controller" maps onto Action-Domain-Responder, and how to extract a true Responder that owns the whole HTTP response — see the [action-domain-responder](../action-domain-responder/SKILL.md) skill and its [action-domain-responder-by-framework.md](../action-domain-responder/references/action-domain-responder-by-framework.md) guide.
+## Reference Usage
+
+| Category | Framework | Reference File |
+|----------|-----------|----------------|
+| Modern   | Laravel   | [laravel.md](references/laravel.md) |
+| Modern   | Symfony   | [symfony.md](references/symfony.md) |
+| Modern   | Slim      | [slim.md](references/slim.md) |
+| Modern   | CakePHP 5.x | [cakephp-5.md](references/cakephp-5.md) |
+| Modern   | CodeIgniter 4 | [codeigniter-4.md](references/codeigniter-4.md) |
+| Modern   | Yii 3     | [yii-3.md](references/yii-3.md) |
+| Modern   | Laminas   | [laminas.md](references/laminas.md) |
+| Modern   | Mezzio    | [mezzio.md](references/mezzio.md) |
+| Legacy   | Zend Framework 1 | [zend-framework-1.md](references/zend-framework-1.md) |
+| Legacy   | Zend Framework 2 | [zend-framework-2.md](references/zend-framework-2.md) |
+| Legacy   | CakePHP 2.x | [cakephp-2.md](references/cakephp-2.md) |
+| Legacy   | CakePHP 3.x/4.x | [cakephp-3-4.md](references/cakephp-3-4.md) |
+| Legacy   | Yii 1.1   | [yii-1.md](references/yii-1.md) |
+| Legacy   | Yii 2     | [yii-2.md](references/yii-2.md) |
+| Legacy   | CodeIgniter 3 | [codeigniter-3.md](references/codeigniter-3.md) |
+
+Read the relevant reference file for framework-specific anti-patterns and guidance. The mapping table above applies across all frameworks.
+
+## Related Skills
+- [action-domain-responder](../action-domain-responder/SKILL.md): how the framework controller maps onto Action-Domain-Responder and how to extract a true Responder.
+- [action-domain-responder-by-framework.md](../action-domain-responder/references/action-domain-responder-by-framework.md): per-framework steps toward a proper Responder split.
+- [application-layer](../application-layer/SKILL.md): handler orchestration and transaction boundaries.
+- [infrastructure-boundaries](../infrastructure-boundaries/SKILL.md): port/adapter design behind the framework edge.
+- [dependency-injection](../dependency-injection/SKILL.md): composition-root wiring and port naming.

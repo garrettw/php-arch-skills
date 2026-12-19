@@ -1,6 +1,6 @@
 ---
 name: application-layer
-description: Use this skill when writing controllers, structuring use cases, or implementing Service Layer / Application Layer and Command/Query/Handler patterns, or deciding whether CQRS (separate read and write models) is warranted in PHP applications. Triggers on questions about thin controllers, handler responsibilities, service definition, or DTO usage.
+description: Use this skill when structuring use cases or implementing Service Layer / Application Layer and Command/Query/Handler patterns, or deciding whether CQRS is warranted in PHP. Covers handler responsibilities, orchestration, service definition, and DTOs. For web-layer placement (controllers, responders, views), use action-domain-responder; for async delivery, use reliable-messaging.
 ---
 
 # Application Layer, Command/Query Handlers & CQRS for PHP
@@ -45,7 +45,7 @@ If you are creating or reviewing a use-case coordinator (service, handler, opera
 1. **Name it after the use case**, not the CRUD verb. E.g., `CompleteEnrollment`, `InvoiceCustomer`, not `CustomerService.update`.
 2. **Make it the single entry point.** One operation per use case; the controller/CLI/queue adapter only adapts input and delegates here.
 3. **Orchestrate, do not decide.** The service loads state, calls domain objects/policies/table modules to make the business decision, and persists the result. Choose the event delivery path explicitly: invoke same-transaction in-process handlers for local reactions that must commit atomically, and write events to the outbox (or authoritative event history) in the same transaction when facts must survive commit or cross a context boundary (a relay/feed publishes after commit; see `domain-events`). It must not contain the business rules itself.
-4. **Bound the transaction at the service.** The transaction begins when the operation starts and ends when it returns — that is the unit of work.
+4. **Bound the transaction at the service.** The transaction begins when the operation starts and ends when it returns — that is the unit of work. See [transaction-boundaries.md](../persistence-patterns/references/transaction-boundaries.md) for canonical per-ORM flush, commit, and lifecycle-callback rules.
 
 ### 1. Refactoring Controllers
 If a controller contains business logic, database queries, or large DTO building:
@@ -96,8 +96,16 @@ When analyzing an established codebase, look for these application-layer smells 
 - Never place framework-specific globals (like request or session singletons) inside Application Handlers or Domain objects.
 - Never let controllers contain persistence orchestration or cross-context policies.
 
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Understand the Service Layer definition, benefits, and overuse anti-pattern | [service-layer.md](references/service-layer.md) |
+| Follow the canonical context-first directory layout for handlers, commands, and queries | [directory-structure-templates.md](references/directory-structure-templates.md) |
+| Apply Template Method and Mediator to use-case coordination | [coordination-patterns.md](references/coordination-patterns.md) |
+
 ## Related Skills
 - [action-domain-responder](../action-domain-responder/SKILL.md): the framework "controller" is an Action-Domain-Responder **Action** that delegates to this Application Layer (the **Domain** in Action-Domain-Responder) and hands off to a Responder. That skill corrects the "Web MVC" misnomer.
 - [distribution-patterns](../distribution-patterns/SKILL.md): the same use case exposed remotely as a coarse-grained Remote Facade.
-- [coordination-patterns.md](references/coordination-patterns.md): the **Template Method** and **Mediator** patterns as they shape use-case flows and inter-object coordination (Mediator realized as domain events).
+- [persistence-patterns](../persistence-patterns/SKILL.md): transaction/flush boundaries and persistence patterns behind the Application Layer.
 - [solid-principles.md](../php-domain-modeling/references/solid-principles.md) and [clean-code-foundations.md](../php-domain-modeling/references/clean-code-foundations.md): the SOLID and clean-code lenses that motivate the boundaries above.

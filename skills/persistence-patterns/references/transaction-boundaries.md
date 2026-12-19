@@ -2,7 +2,9 @@
 
 A Unit of Work (Doctrine's `UnitOfWork`, Cycle ORM's transaction/Unit of Work, or an equivalent in another Data Mapper) defers writes and flushes them together. Active Record ORMs such as Eloquent, CakePHP, and Yii have no Unit of Work in that sense: each `save()` writes immediately, so atomicity exists only if you wrap the writes in an explicit transaction. Either way, the trap is treating the ORM's **default flush or save timing** as your transaction boundary. Transaction boundaries are a **business decision**, not an ORM default.
 
-For an Active Record ORM, read each "flush" step below as "perform the explicit saves and complete the transaction." The ownership, ordering, and commit-visibility rules are the same; only the persistence call differs.
+For an Active Record ORM, read each "flush" step below as "perform the explicit saves and complete the transaction." Ensure one explicit transaction covers both the model writes and any same-transaction handler work. The ownership, ordering, and commit-visibility rules are the same; only the persistence call differs.
+
+With Doctrine, after a flush failure and rollback, discard the closed `EntityManager` rather than reusing detached entities. This file is the canonical reference for ORM transaction boundaries and lifecycle-callback caveats.
 
 ## The Core Rule
 The application/handler — not the ORM, not the framework's request-end auto-flush — owns *when* a commit happens. Persist explicitly wherever the workflow genuinely needs a commit point.
@@ -25,7 +27,7 @@ If you write logic that *assumes a row exists mid-flow* for someone other than t
 You still get it. `flush()` throws; you catch at the boundary and return the error. The only difference from piecemeal inserts is *when* the error surfaces (at commit, not after each row). That is the correct trade for atomicity. If you need per-row failure semantics (e.g., "user saved but notification failed"), those are separate operations with separate boundaries — not one giant transaction.
 
 ## "Tracking callbacks for failures"
-ORMs provide lifecycle hooks (`onFlush`, `postFlush`, Doctrine lifecycle callbacks; Eloquent model events; CakePHP/Yii `beforeSave`/`afterSave`). More importantly, **failure handling is an application concern**: wrap the commit in try/catch at the handler and react there. Don't bury recovery logic in ORM callbacks or model events.
+ORMs provide lifecycle hooks (`onFlush`, `postFlush`, Doctrine lifecycle callbacks/listeners; Eloquent model events; CakePHP/Yii `beforeSave`/`afterSave`). More importantly, **failure handling is an application concern**: wrap the commit in try/catch at the handler and react there. Don't bury recovery logic, transaction control, or domain-event dispatch in ORM callbacks, listeners, or model events.
 
 ## The Real Anti-Pattern
 Hiding the DB behind ORM magic so that business logic is unknowingly coupled to end-of-request flush ordering. Fix by:

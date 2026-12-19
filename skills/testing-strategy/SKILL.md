@@ -67,3 +67,17 @@ Tests are also the fastest way to *characterize and probe* a legacy codebase bef
 - Never over-specify tests. Do not assert on private methods or the exact sequence of internal calls if the external contract is met.
 - Never mock the database inside a repository test.
 - Never write tests that only "don't throw" without asserting meaningful behavior, or that re-encode the implementation's logic instead of verifying the outcome — those tests pass even when the behavior is broken.
+
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Choose the right test style and assertions for each architectural layer | [test-patterns-by-layer.md](references/test-patterns-by-layer.md) |
+
+## Related Skills
+- [php-domain-modeling](../php-domain-modeling/SKILL.md): pure domain tests require framework-free domain objects.
+- [persistence-patterns](../persistence-patterns/SKILL.md): repository/mapper integration tests and transaction boundaries.
+- [architecture-migration](../architecture-migration/SKILL.md): characterization tests and architecture tests before refactoring.
+- [domain-events](../domain-events/SKILL.md): same-transaction rollback, post-commit behavior, and outbox assertion guidance.
+- [event-sourcing](../event-sourcing/SKILL.md): testing event-sourced aggregates and projections.
+- [security-architecture](../security-architecture/SKILL.md): tests for denied access and tenant isolation.

@@ -105,3 +105,18 @@ When analyzing an established codebase, these are signals of misplaced or missin
 - Never place published integration contracts in the Shared Kernel; use a versioned Published Language/`Contracts` namespace owned by the publishing context.
 - Never let one context read or write another context's tables or repositories directly; own the data and integrate through a contract, API, or event.
 - Never skim DDD as just a directory structure. Bounded contexts are defined by a ubiquitous language and business capability, not by folders or namespaces.
+
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Document contexts and their relationships | [context-map-template.md](references/context-map-template.md) |
+| Record ubiquitous-language terms and ownership | [glossary-template.md](references/glossary-template.md) |
+| Use the canonical context-first directory layout | [directory-structure-templates.md](../application-layer/references/directory-structure-templates.md) |
+
+## Related Skills
+- [application-layer](../application-layer/SKILL.md): use-case handlers and the canonical context directory layout.
+- [domain-events](../domain-events/SKILL.md): delivery timing and versioned integration contracts between contexts.
+- [reliable-messaging](../reliable-messaging/SKILL.md): outbox/retry/idempotency mechanics for cross-context asynchronous integration.
+- [distribution-patterns](../distribution-patterns/SKILL.md): remote API contracts and DTO translation at context boundaries.
+- [architecture-migration](../architecture-migration/SKILL.md): split or merge contexts incrementally within a touched area.

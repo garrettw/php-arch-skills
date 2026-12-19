@@ -1,5 +1,19 @@
 # Command-Context Consistency and Dynamic Consistency Boundaries
 
+> **When to read:** Designing or reviewing command-context consistency, DCB queries, conditional append semantics, conflict handling, tags, or cross-boundary invariants. For schema and append implementation see [event-store-schema-and-append.md](event-store-schema-and-append.md).
+
+## Read Only What You Need
+
+| Task | Read |
+|---|---|
+| Decide between aggregates, CCC, and DCB | Overview, CCC and DCB, and Alternatives to CCC/DCB |
+| Define a command handler and its consistency query | The Command Context, Dynamic Consistency Boundaries, Event-Type-Only Consistency Queries |
+| Define query, position, and append semantics | Query Semantics, Sequence Positions and High Watermarks, Conditional Append |
+| Handle conflicts and retries | Conflict Handling and Retries |
+| Use projections as command contexts or evolve event types/tags | Using Projections as Command Contexts, Event-Type Evolution, When to Introduce Tags |
+| Reason about invariants across boundaries or stores | Cross-Boundary Invariants |
+
+
 ## Overview
 
 Command-Context Consistency (CCC) and Dynamic Consistency Boundaries (DCB) provide an alternative to aggregate-based consistency in Event Sourcing.
@@ -263,7 +277,7 @@ The event store must guarantee:
 - Visibility of previously committed matching events during validation.
 - No competing append can bypass the consistency mechanism.
 
-See `event-store-implementation.md` for implementation options.
+See [event-store-schema-and-append.md](event-store-schema-and-append.md) for implementation options.
 
 ## Conflict Handling and Retries
 

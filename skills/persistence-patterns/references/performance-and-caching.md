@@ -12,7 +12,7 @@ Performance choices should follow measured behavior and business latency needs. 
 
 ## Choose the Least Complex Read Shape
 
-For read-heavy endpoints, a query service, SQL projection, or lean DTO can be simpler and faster than hydrating a full domain graph. Keep writes behind the aggregate and its invariants when the domain requires them. This is a local read/write choice; it does not automatically require separate databases or a CQRS platform. See the [persistence decision flow](decision-flowchart.md).
+For read-heavy endpoints, a query service, SQL projection, or lean DTO can be simpler and faster than hydrating a full domain graph. Keep writes behind the aggregate and its invariants when the domain requires them. This is a local read/write choice; it does not automatically require separate databases or a CQRS platform. See the [persistence decision flow](../../php-domain-modeling/references/decision-flowchart.md).
 
 ## Introduce a Cache Deliberately
 
@@ -30,5 +30,5 @@ Use database constraints and transactions to protect correctness under concurren
 
 ## Related
 - [transaction-boundaries.md](transaction-boundaries.md): transaction ownership and atomicity.
-- [decision-flowchart.md](decision-flowchart.md): selecting persistence structure and read/write models.
+- [decision-flowchart.md](../../php-domain-modeling/references/decision-flowchart.md): selecting persistence structure and read/write models.
 - [testing-strategy](../../testing-strategy/SKILL.md): test repository/query behavior against a real test database.

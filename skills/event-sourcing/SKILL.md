@@ -1,9 +1,29 @@
 ---
 name: event-sourcing
-description: Use this skill when evaluating, designing, or implementing Event Sourcing in a PHP application. Triggers on questions about event stores, event streams, aggregates, command contexts, projections, snapshots, event replay, temporal queries, consistency boundaries, Command-Context Consistency (CCC), Dynamic Consistency Boundaries (DCB), dual-write problems, transactional outboxes, durable event feeds, CQRS with event sourcing, or PHP event-sourcing libraries (Ecotone, Prooph, EventSauce, Patchlevel). Explains Event Sourcing as an authoritative, immutable history of business facts; distinguishes event-oriented domain modeling from event-sourced persistence; evaluates when Event Sourcing provides sufficient architectural value versus conventional persistence; and covers aggregate-based and command-context approaches, minimal implementations, reliable event publication, and progressive optimization.
+description: Use this skill when evaluating, designing, or implementing Event Sourcing in PHP. Covers authoritative event history, event stores, streams, aggregates, command contexts (CCC/DCB), projections, snapshots, durable feeds, corrections, and PHP libraries. For outbox-only async delivery without event-sourced history, use reliable-messaging; for plain domain events, use domain-events.
 ---
 
 # Event Sourcing for PHP Applications
+
+## When to Use Event Sourcing (and When NOT To)
+
+Evaluate Event Sourcing as a first-class architectural option. Do not restrict its consideration to explicit audit or historical-query requirements.
+
+| Motivation | Why Event Sourcing Helps |
+|---|---|
+| Complete audit history | Every accepted state change is recorded as an immutable fact. |
+| Temporal queries | Historical state can be reconstructed at any point in the recorded timeline. |
+| Business process evolution | New process steps and capabilities can consume existing facts without rewriting historical records. |
+| Independent domain capabilities | Different capabilities derive their own decision-specific state from shared immutable facts without depending on one centralized mutable entity model. |
+| Explainability and debugging | The system can explain how it reached its current state from the decisions and events that produced it. |
+| Replay and recovery | Projections can be rebuilt and alternative read models created from historical facts. |
+| Complex business lifecycles | Multi-step processes, corrections, reversals, and state transitions are represented explicitly. |
+| Multiple projections | Different read models derive from the same history without making any one authoritative. |
+| Preservation of business intent | Events record what actually happened, rather than merely the differences between two database records. |
+| Independent capability evolution | New capabilities can interpret existing facts for their own decisions without requiring every existing capability to understand a centralized mutable entity model. |
+| Elimination of state/event dual writes | The authoritative business change is recorded once. Current-state representations and event feeds derive from that record instead of being independently written as competing representations. |
+
+Conventional persistence is usually better for CRUD, reference data, simple preferences, simple audit needs, and teams that cannot sustain event-store operations. Do not adopt Event Sourcing merely because the app uses domain events, CQRS, DDD, a broker, or needs scale. See [evaluation-and-rationale.md](references/evaluation-and-rationale.md) for the full comparison, domain-evolution rationale, pilots, and the dual-write explanation.
 
 ## Core Definition
 
@@ -21,6 +41,8 @@ A system that writes audit records or publishes domain events while relying on m
 A specialized product is not required. An append-only table in PostgreSQL, MySQL/MariaDB, or another relational database can implement Event Sourcing, provided it correctly supports the necessary persistence, retrieval, ordering, and concurrency guarantees.
 
 **Do not assume Event Sourcing requires complex infrastructure.** A small append-only event log with conditional appends can be a legitimate starting implementation. Aggregates, tags, projections, snapshots, and specialized infrastructure are introduced when the domain or measured workload warrants them.
+
+This skill is the canonical reference for authoritative event-history semantics. Event meaning and dispatch timing live in [domain-events](../domain-events/SKILL.md); durable delivery mechanics live in [reliable-messaging](../reliable-messaging/SKILL.md).
 
 ## Event Sourcing Is Not
 
@@ -51,73 +73,6 @@ However, this does not mean every application needs Event Sourcing. Evaluate the
 
 **Start with the simplest correct implementation.** Do not introduce aggregates, tags, projections, snapshots, or sophisticated infrastructure merely because the application is event-sourced.
 
-## When to Use Event Sourcing (and When NOT To)
-
-Evaluate Event Sourcing as a first-class architectural option. Do not restrict its consideration to explicit audit or historical-query requirements.
-
-| Motivation | Why Event Sourcing Helps |
-|---|---|
-| Complete audit history | Every accepted state change is recorded as an immutable fact. |
-| Temporal queries | Historical state can be reconstructed at any point in the recorded timeline. |
-| Business process evolution | New process steps and capabilities can consume existing facts without rewriting historical records. |
-| Independent domain capabilities | Different capabilities derive their own decision-specific state from shared immutable facts without depending on one centralized mutable entity model. |
-| Explainability and debugging | The system can explain how it reached its current state from the decisions and events that produced it. |
-| Replay and recovery | Projections can be rebuilt and alternative read models created from historical facts. |
-| Complex business lifecycles | Multi-step processes, corrections, reversals, and state transitions are represented explicitly. |
-| Multiple projections | Different read models derive from the same history without making any one authoritative. |
-| Preservation of business intent | Events record what actually happened, rather than merely the differences between two database records. |
-| Independent capability evolution | New capabilities can interpret existing facts for their own decisions without requiring every existing capability to understand a centralized mutable entity model. |
-| Elimination of state/event dual writes | The authoritative business change is recorded once. Current-state representations and event feeds derive from that record instead of being independently written as competing representations. |
-
-### Domain Evolution and Capability Independence
-
-This motivation goes beyond traditional audit and temporal-query arguments.
-
-Consider a vehicle-rental business that initially runs:
-
-`Acquire → Receive → Infleet → Release`
-
-Later, the business introduces mandatory inspection:
-
-`Acquire → Receive → Inspect → Infleet → Release`
-
-With an entity-centric design, this change can require modifications to shared entity structures and centralized lifecycle logic.
-
-With an event-oriented, event-sourced design, the new capability records a `VehicleInspected` fact. The infleet capability incorporates that fact into its own decision context. Receiving and inspection need not share a universal Vehicle object containing every property and transition.
-
-Each capability derives the state it needs from the historical facts relevant to its decisions.
-
-This is especially valuable when a business expects to acquire new processes and capabilities over time.
-
-However, the benefit is not exclusive to Event Sourcing. Well-designed event-oriented systems with conventional persistence can also support independent capabilities. Event Sourcing makes immutable facts the shared foundation but does not automatically guarantee independence or eliminate coupling.
-
-Historical compatibility matters when introducing new capabilities. Existing records may predate a new event type. Determine whether historical baseline events, explicit initialization, migration, or a transition policy is needed.
-
-### When Conventional Persistence Is More Appropriate
-
-| Situation | Why Conventional Persistence May Be Better |
-|---|---|
-| Simple administrative CRUD | The application primarily needs latest values, with little meaningful historical behavior. |
-| Static or reference data | Preserving every modification as an immutable business fact offers little value. |
-| Simple preferences and configuration | Current state is normally sufficient. |
-| Simple audit requirements | A conventional audit table or change log satisfies the requirement with less complexity. |
-| No meaningful replay or temporal needs | There is no compelling reason to retain and interpret the complete state-transition history. |
-| Operationally constrained teams | The team cannot reasonably maintain event versioning, replay, consistency, and event-store responsibilities. |
-
-### Reasons That Are NOT Sufficient by Themselves
-
-Do not adopt Event Sourcing merely because:
-
-- The application uses domain events.
-- The application publishes messages to a broker.
-- The application needs CQRS.
-- The application uses DDD or aggregates.
-- It may eventually need an audit trail.
-- It needs to scale.
-- Event Sourcing is perceived as more modern or architecturally sophisticated.
-- It has complex business logic that does not benefit from preserved history.
-- The team wants to future-proof without identifying concrete benefits.
-
 ## Decision Workflow
 
 When evaluating whether to event-source a domain, bounded context, or application:
@@ -134,8 +89,8 @@ When evaluating whether to event-source a domain, bounded context, or applicatio
 
 If none of the motivations provides meaningful value, use conventional persistence. Do not assume an entire application needs one persistence strategy — selective Event Sourcing is valid, provided ownership, integration, and consistency boundaries are explicit.
 
-### Pilot Before Full Adoption
-Prefer a small, low-consequence feature or bounded context with a finite lifecycle for a first implementation. Define an exit or rollback path, and avoid learning the core domain, a new modeling style, and new tooling all at once. Expand only when the pilot shows concrete value and the team can operate versioning, replay, consistency, and monitoring. Treat this as practical risk reduction, not a mandatory gate.
+Pilot a small, low-consequence feature first and define an exit path; expand only when concrete value and operational capability are demonstrated. See [evaluation-and-rationale.md](references/evaluation-and-rationale.md).
+
 
 ## Core Concepts
 
@@ -154,355 +109,49 @@ Prefer a small, low-consequence feature or bounded context with a finite lifecyc
 
 ## Architectural Approaches
 
-### 1. Aggregate-Based Event Sourcing
+- **Aggregate-based:** a command loads one aggregate stream, rebuilds state by replaying events, evaluates invariants, and appends with an expected stream version. Natural when invariants align with cohesive aggregates, but do not group everything sharing a noun into one.
+- **Command-context consistency (CCC/DCB):** a command reads the historical facts it needs, derives a temporary decision model, and appends only if no relevant event has appeared since the queried position. Useful when capabilities have overlapping but distinct consistency needs. DCB is an emerging spec with day-two trade-offs; see [command-context-consistency.md](references/command-context-consistency.md).
+- **Event-type-only consistency queries:** the simplest start for CCC; query by the event types that can affect the decision, without tags or payload indexes. Keep queries complete; a missing type breaks correctness while a broad query only causes false conflicts.
+- **Selective/hybrid:** event-source only domains where preserved facts justify the cost; keep conventional persistence elsewhere and make authority boundaries explicit.
 
-The traditional DDD approach:
+**Never implement conditional append as an unprotected check followed by an insert.** The append condition must be enforced atomically. On conflict, reload and re-evaluate; never blindly retry stale events.
 
-1. A command identifies the aggregate to modify.
-2. The aggregate's event stream is loaded and its state rebuilt by replaying events.
-3. The aggregate evaluates the command and protects its invariants.
-4. New events are appended only if the expected stream version still matches.
+## Key Principles
 
-On a conflict, reload the stream and re-evaluate the command. Never blindly retry using a stale decision.
+### Authoritative History and the Dual-Write Problem
 
-Use this when business invariants naturally align with cohesive aggregate boundaries.
+Event Sourcing makes the business fact the authoritative persisted record; current-state views and projections become derived representations. That eliminates the local need to independently persist mutable state and a separate event describing the same change. It does not eliminate external broker delivery, duplicate-delivery handling, projection lag, or cross-database consistency. See [evaluation-and-rationale.md](references/evaluation-and-rationale.md) for the full dual-write analysis and business-language examples.
 
-Do not automatically group everything sharing a noun into one aggregate.
+### Model Decisions, Not Database Operations
 
-### 2. Command-Context Event Sourcing
+Name events in the past tense using ubiquitous business language (`OrderPlaced`, `OrderCancelled`, `StockReserved`), not CRUD operations (`OrderRowUpdated`). Keep one event per meaningful business decision, avoid one-event-per-field fragmentation, capture enough information to reconstruct state and decide again, and keep events immutable. See [modeling-events.md](references/modeling-events.md) for rules and granularity examples.
 
-Define consistency boundaries around the historical facts each command needs:
+### Projections and External Interactions
 
-1. Identify the relevant historical facts.
-2. Derive a temporary state representation.
-3. Apply business rules and produce new events.
-4. Append only if the relevant history has not changed since it was read.
-
-No permanent, centralized aggregate object is required. Different capabilities can derive different representations from the same event history.
-
-This is especially useful when capabilities have overlapping but distinct information and consistency requirements.
-
-**Status:** CCC is an approach; DCB is an emerging specification with multiple implementations and active debate about day-two trade-offs. Evaluate it against your consistency, query, retention, and operational needs rather than treating it as a default replacement for aggregates. See `references/command-context-consistency.md` for maturity caveats, alternatives, and trade-offs.
-
-The event store must enforce conditional appends atomically. A simple expected-stream-version check does not automatically provide command-context consistency.
-
-### 3. Event-Type-Only Consistency Queries
-
-A simple starting implementation uses only the event types that can affect a command's decision.
-
-For example, a stock reservation command may query:
-
-- `GoodsReceived`
-- `StockReserved`
-- `ReservationReleased`
-- `StockAdjusted`
-
-It derives inventory state for the requested product and appends `StockReserved` only if no event of those types has appeared since the query was evaluated.
-
-This can work without aggregates, tags, payload indexes, or a specialized event store.
-
-**Consistency queries must be complete.** A broad query causes false conflicts and retries but remains safe. An incomplete query can allow stale decisions to commit and violate invariants.
-
-See `references/command-context-consistency.md` for the complete approach, including DCB semantics, global positions, event-type queries, retries, and projection-based command contexts.
-
-### 4. Selective / Hybrid Event Sourcing
-
-Event-source some domains and use conventional persistence for others.
-
-For example:
-
-- Event-sourced payment records.
-- Conventional relational product catalog.
-- CRUD user preferences.
-- Outbox-based integration between contexts.
-
-Make the authoritative persistence mechanism explicit for each piece of state. Avoid dual-write architectures in which mutable records and event streams independently claim authority.
-
-## The Dual-Write Problem and the Authoritative Event History
-
-One of the important architectural benefits of Event Sourcing is that it can eliminate the need to independently persist current state and the business event describing the same change.
-
-### The Conventional Dual-Write Problem
-
-Consider an order-processing application:
-
-1. A customer places an order.
-2. The application inserts an order record.
-3. The application publishes `OrderCreated` to a message broker.
-
-These are two independent writes to different systems. A failure between them can leave the order persisted without notifying downstream consumers.
-
-There is also a sequencing problem. Concurrent requests may reach the database and message broker in different orders, leaving downstream systems with a history that does not correspond to the committed order of changes.
-
-The Transactional Outbox Pattern addresses the first problem by writing both the business record and an outbox entry in the same database transaction. A relay subsequently publishes the outbox message.
-
-This provides reliable recording of the intent to publish, but the application still maintains two representations of the same business change:
-
-- The authoritative current-state record.
-- A separate record describing what happened.
-
-The database transaction ensures both rows are written together. It does not inherently ensure that every business operation creates a semantically correct event, or that the event and state cannot drift because of incorrect application logic.
-
-The outbox is a valid reliability pattern, but it does not change which representation is authoritative.
-
-### Model Business Events as the Authoritative Records
-
-An event-sourced application reverses the relationship.
-
-Instead of treating the Order row as authoritative and separately recording that an order was placed, persist the business fact itself:
-
-`OrderPlaced`
-
-Current order status, shipment views, inventory representations, and other application state are derived from the event history.
-
-The write path has one authoritative persistence operation: append the event.
-
-If the append fails, the business fact was not committed. If it succeeds, the fact is recorded and can be reconstructed by every interested capability.
-
-The application no longer needs a separate mutable order record and domain-event write to represent the same business transition.
-
-### Business Language Matters
-
-Consider these names:
-
-| CRUD-Oriented | Business-Oriented |
-|---|---|
-| `OrderCreated` | `OrderPlaced` |
-| `OrderStatusUpdated` | `OrderPaid` |
-| `OrderStatusUpdated` | `OrderShipped` |
-| `InventoryRecordUpdated` | `StockReserved` |
-| `CustomerRecordUpdated` | `CustomerRelocated` |
-
-The first column describes database operations or record changes. The second describes meaningful business facts.
-
-This is not an absolute naming rule. `OrderCreated` can be correct when creation itself is a meaningful business event. The important principle is to model what happened in the business rather than automatically translating CRUD operations into events.
-
-### What Event Sourcing Does and Does Not Eliminate
-
-| Problem | Event Sourcing's Effect |
-|---|---|
-| Independently writing current state and its corresponding domain event | Eliminates the need when the event is the authoritative record. |
-| Current-state tables drifting from event history | Avoided as a competing-source-of-truth problem when current-state tables are derived projections. |
-| Missing business events because a separate publish call was forgotten | Avoided for facts recorded directly in the authoritative event history. |
-| Publishing to an external broker | Still requires reliable delivery infrastructure. |
-| Duplicate message delivery | Still possible; consumers must be idempotent. |
-| Independent databases disagreeing | Not automatically solved. Their derived data and delivery mechanisms still require correctness guarantees. |
-| Projection failures and lag | Managed through durable processing, checkpoints, and replay. |
-
-**Event Sourcing eliminates the local state/event dual write. It does not eliminate every dual write or distributed-delivery problem.**
-
-See `references/event-store-implementation.md` for durable event feeds and delivery guarantees.
-
-## Event History as a Durable Feed
-
-The authoritative event history can serve two roles:
-
-1. Reconstructing application state.
-2. Providing a durable feed of facts to internal capabilities and external consumers.
-
-Each consumer reads the events it needs and maintains its own position in the event history.
-
-Examples include:
-
-- Order-status projections.
-- Inventory capabilities.
-- Reporting systems.
-- Search indexes.
-- External integration feeds.
-- Audit and compliance consumers.
-
-A new consumer can potentially replay historical events from the beginning, rather than receiving only events published after its deployment.
-
-This is an important difference from transient message queues and outboxes whose records may be deleted after delivery.
-
-### Independent Consumer Checkpoints
-
-Each consumer maintains its own checkpoint.
-
-One consumer advancing its position must not affect another consumer's position.
-
-A projection consumer can use its checkpoint to resume after a failure. An external feed can use its own checkpoint to resume publishing to a broker.
-
-For external publication, record progress only after successful publication. If the process fails between broker publication and checkpoint persistence, the event may be published again. This is at-least-once delivery.
-
-Use stable event identifiers and idempotent consumers.
-
-For projections, update projected state and its checkpoint in the same database transaction whenever possible. This prevents a crash from advancing the checkpoint without applying the corresponding event, or applying an event without recording processing progress.
-
-### Ordering
-
-A well-defined event sequence provides a consistent order for consumers to follow.
-
-However:
-
-- A global sequence establishes a serialization order, not necessarily a causal relationship between independent events.
-- Per-stream or per-aggregate ordering may be sufficient for many business requirements.
-- External brokers may require partition keys or sequential publication to preserve the relevant ordering guarantees.
-- Parallel consumers can reorder processing unless the partitioning and sequencing strategy prevents it.
-
-Do not assume that a globally ordered event store automatically guarantees globally ordered external message processing.
-
-## Modeling Events
-
-1. **Model decisions, not database operations.** An event expresses a meaningful business fact, not a row update. If you cannot describe an event without saying "and," it might be two events.
-2. **Capture sufficient information.** Preserve the facts needed to reconstruct state and make future decisions without mutable external dependencies.
-3. **Preserve business intent.** Prefer `OrderCancelled` over `OrderUpdated` when cancellation is the meaningful decision.
-4. **Avoid property-update fragmentation.** One event per field can split a single business decision into meaningless pieces.
-5. **Avoid indiscriminate whole-record events.** A generic event carrying the entire record on every update discards intent and forces subscribers to diff state.
-6. **Match granularity to actual decisions.** Coarse events are appropriate when a single action genuinely produces the whole record. Fine-grained events are appropriate for distinct partial decisions.
-7. **Listen to consumers.** If multiple event types always receive identical handling and have no independent business meaning, reconsider whether they should be separate.
-8. **Use ubiquitous language and past tense.** Avoid generic names such as `CustomerUpdated`.
-
-If one business decision changes several fields, one event may be appropriate. Do not split an operation merely to produce more granular events.
-
-### Event Granularity Examples
-
-| Poor Modeling | Better Modeling |
-|---|---|
-| `CustomerUpdated` on every update | `CustomerEmailChanged`, `CustomerRelocated`, or `CustomerProfileEdited` |
-| `OrderRowUpdated` | `OrderItemAdded`, `OrderConfirmed`, or `OrderCancelled` |
-| One event per field regardless of intent | One event per meaningful business decision |
-| One enormous event containing every field | Events containing the information relevant to the actual decision |
-
-Names should express business facts rather than database operations. For example, prefer `OrderPlaced` when placing an order is the meaningful business event; `OrderCreated` is appropriate only when creation itself is the relevant domain fact.
-
-## Projections and External Interactions
-
-Projections derive query-friendly state from events. They must be rebuildable and deterministic.
-
-- Projection transformations must not perform external I/O.
-- Projection persistence belongs in infrastructure.
-- Asynchronous consumers must handle duplicate delivery.
-- Rebuilding a projection must not repeat external side effects.
-- Synchronous and asynchronous projection updates are separate product decisions.
+- Projections are derived, rebuildable, deterministic, and free of external I/O.
 - A projection used for command decisions must retain its event position and participate in conditional append validation.
-- Projection updates and their processing checkpoints should be committed atomically when they share a transactional database.
+- Update projection state and its checkpoint atomically when they share a transactional database.
+- External effects (email, webhooks, payments) belong in reactors or process managers with reliable publication and idempotent consumers.
+- Capture any external data needed for a decision in the event at decision time; never make replay depend on mutable external state.
 
-External data needed for a decision must be captured in the event at decision time. Never let replay depend on mutable external APIs or current infrastructure state.
+See [event-store-feeds-and-retention.md](references/event-store-feeds-and-retention.md), [event-store-optimization.md](references/event-store-optimization.md), and the `reliable-messaging` skill.
 
-Emails, webhooks, payments, and other external effects belong in reactors or process managers. Use reliable publication mechanisms and make consumers idempotent.
+### Corrections and Schema Evolution
 
-### Choosing Between an Event Feed and an Outbox
+Recorded facts are immutable. Correct a wrong projection by rebuilding it; correct a wrong business outcome with a compensating/correcting event; evolve schemas with explicit versions and pure upcasters; govern personal-data erasure and last-resort history migration explicitly. See [corrections-and-schema-evolution.md](references/corrections-and-schema-evolution.md).
 
-When the authoritative source is an event store, use its durable event history as the source for projections and integration feeds where appropriate.
+### Stream Lifetime
 
-Do not write a second outbox entry for the same authoritative business fact merely because another capability needs to hear about it.
+A stream is a consistency/read boundary, not automatically an eternal container. Choose long-lived vs per-period/process streams deliberately; record explicit closing facts such as `PeriodClosed` when late changes must be governed. Summary events are business facts; snapshots are derived optimizations. See [event-store-feeds-and-retention.md](references/event-store-feeds-and-retention.md).
 
-However, the Transactional Outbox Pattern remains appropriate when:
+### PHP Implementation Starting Points
 
-- Conventional mutable persistence is authoritative.
-- A business operation must atomically update a record and enqueue a corresponding integration message.
-- An outbound integration message represents a separately governed delivery contract.
-- An external message must be durably created as part of a transaction that also updates conventional application data.
+- **Aggregate or decider:** an aggregate records events internally and protects invariants in command methods; a decider separates pure `initialState`, `decide`, and `evolve` functions. The handler loads relevant history, invokes the decision, and appends conditionally. See [decider-pattern.md](references/decider-pattern.md).
+- **Event store:** start with an append-only relational table that supports the required persistence, retrieval, ordering, and concurrency guarantees. See [event-store-schema-and-append.md](references/event-store-schema-and-append.md).
+- **Durable feeds and workers:** use independent checkpoints, bounded batches, atomic projection/checkpoint updates, and at-least-once external delivery. See [event-store-feeds-and-retention.md](references/event-store-feeds-and-retention.md).
+- **Optimization:** introduce tags, projections, snapshots, or distributed infrastructure only for measured bottlenecks. See [event-store-optimization.md](references/event-store-optimization.md).
 
-The event store and outbox are not mutually exclusive. An event-sourced application may still use an outbox for specific integration requirements.
-
-Do not publish every internal domain event externally without considering information exposure, contract stability, schema evolution, and consumer requirements. Introduce an integration translation layer when internal events and external messages have different meanings or contracts.
-
-### Running Projections and Feeds in PHP
-
-Long-running PHP workers need explicit lifecycle handling:
-
-- Process bounded batches and clear or reset ORM state between batches; avoid one transaction for the whole run.
-- Reconnect or release stale database connections deliberately, respect memory limits, and handle shutdown signals so the current batch finishes or rolls back cleanly.
-- Advance checkpoints only after successful processing/publication, and make restarts idempotent.
-- Replay and catch-up must not repeat external side effects. Monitor lag, failures, and checkpoint position.
-- Verify the exact worker, queue, and ORM behavior of your framework/version before relying on it. See `references/event-store-implementation.md` and the `reliable-messaging` skill.
-
-## Correcting Mistakes and Evolving Schemas
-
-Recorded facts are immutable.
-
-- **Projection wrong:** Correct the projection and rebuild from events.
-- **Business outcome wrong:** Append a correcting or compensating event.
-- **Schema outdated:** Use explicit schema versions and pure upcasters.
-- **Business semantics changed:** Prefer a new event type rather than silently changing the meaning of historical events.
-- **Personal data must be erased:** Minimize sensitive data at design time and evaluate encryption, cryptographic erasure, anonymization, or governed retention against actual obligations.
-- **Corrections must be found and applied safely:** Record reason/actor and stable identifiers; treat bulk corrections as idempotent operations that respect later corrections and preserve provenance. See `references/corrections-and-schema-evolution.md`.
-- **History unusable:** As a last resort, perform an explicit, audited migration preserving provenance and requiring approval.
-
-When introducing a new event type, review every command-context consistency query whose invariants the event can affect. Also review projections and external feeds that depend on the event history.
-
-## Stream Lifetime and Closing the Books
-
-A stream is a consistency or read boundary, not necessarily an eternal record. Choose its lifetime deliberately:
-
-- Use a long-lived stream when the entity or process genuinely continues indefinitely.
-- Use per-period or per-business-process streams when a period closes and must not silently absorb late changes; record an explicit `PeriodClosed` or equivalent business event where that rule matters.
-- Do not replace one absolute ("keep streams short" or "keep everything forever") with another. Stream lifetime depends on the business process, query boundaries, retention obligations, and cost.
-
-Summary events are business facts about a closed period; snapshots are derived optimizations and never replace authoritative history. Archiving, retention, or period closure must preserve provenance, ordering/checkpoints, rebuild and audit access, and correction history. See `references/event-store-implementation.md` and `references/event-store-optimization.md`.
-
-## PHP Implementation Guidance
-
-### Object Aggregate
-
-A class records events internally (`recordThat()`), exposes them for persistence, and rebuilds its state through `apply()` or `whenXxx()` handlers.
-
-It protects invariants in command/action methods and never publishes events directly.
-
-### Decider
-
-Three pure functions:
-
-- `initialState()` creates initial state.
-- `decide(command, state)` evaluates a decision and returns new events.
-- `evolve(state, event)` folds an event into state without making decisions.
-
-The handler loads relevant historical events, folds them, invokes `decide()`, and appends the result using the appropriate concurrency mechanism.
-
-For aggregate-based implementations, this may be an expected stream version. For command-context implementations, it may be a conditional append based on the relevant query and sequence position.
-
-See `references/decider-pattern.md`.
-
-### Choosing an Event Store
-
-A specialized event store is not mandatory.
-
-For aggregate-based implementations, a relational event table with stream IDs and versions may be sufficient.
-
-For command-context implementations, a globally sequenced append-only event log with query-based conditional append semantics may be sufficient.
-
-Do not automatically add stream IDs, tags, payload indexes, or aggregate repositories when the domain does not require them.
-
-The append condition must be protected atomically. Never implement it as a separate check followed by an unconditional insert.
-
-See `references/event-store-implementation.md`.
-
-### Reliable Event Publication
-
-The event history can serve as the durable source for integration feeds. Each feed maintains its own checkpoint and publishes relevant events to external consumers.
-
-Assume at-least-once delivery unless stronger end-to-end guarantees have been explicitly established.
-
-Consumers must be idempotent, and event ordering requirements must be explicit.
-
-See `references/event-store-implementation.md`.
-
-### Progressive Optimization
-
-Start with event-type queries when they are sufficient. Introduce projections for expensive reads, narrower queries and tags for excessive false conflicts, and more sophisticated infrastructure only when measurements justify it.
-
-See `references/event-store-optimization.md`.
-
-## Reference Usage
-
-Read the appropriate reference before implementing or substantially changing the relevant part of an event-sourced system:
-
-| Task | Reference |
-|---|---|
-| Designing command-context consistency, DCB queries, or event-type-only consistency | `references/command-context-consistency.md` |
-| Implementing or changing event-store persistence, sequencing, conditional appends, or durable event feeds | `references/event-store-implementation.md` |
-| Diagnosing performance, contention, false conflicts, projection costs, or scaling an event store | `references/event-store-optimization.md` |
-| Designing stream lifetimes, period closure, retention, or projection/feed worker operations | `references/event-store-implementation.md`, `references/event-store-optimization.md` |
-| Implementing a functional decider | `references/decider-pattern.md` |
-| Testing event-sourced domains | `references/testing-event-sourced-aggregates.md` |
-| Correcting historical data or evolving event schemas | `references/corrections-and-schema-evolution.md` |
-| Comparing PHP Event Sourcing libraries | `references/php-libraries.md` |
-
-Do not rely on this main skill alone when implementing concurrency-sensitive event-store infrastructure or reliable external publication. Read the relevant implementation reference and verify the guarantees of the actual database and messaging infrastructure.
-
-## Boundaries and Rules
+## Boundaries
 
 ### Always Do
 
@@ -569,17 +218,37 @@ Do not rely on this main skill alone when implementing concurrency-sensitive eve
 - Never treat authoritative history as disposable merely because it was published or archived.
 - Never put business invariants in projections or event-store infrastructure. The store enforces mechanical conditional appends; domain code owns business invariants.
 
-## Relationship to Other Skills
+## Reference Usage
+
+Read the focused reference before implementing or changing the relevant part of an event-sourced system:
+
+| Task | Reference |
+|---|---|
+| Deciding whether Event Sourcing is appropriate, rationale, dual-write explanation, or piloting | [evaluation-and-rationale.md](references/evaluation-and-rationale.md) |
+| Naming events or choosing payload and granularity | [modeling-events.md](references/modeling-events.md) |
+| Designing command-context consistency, DCB queries, or event-type-only consistency | [command-context-consistency.md](references/command-context-consistency.md) |
+| Implementing or reviewing event-store schema, event identity, isolation, or conditional appends | [event-store-schema-and-append.md](references/event-store-schema-and-append.md) |
+| Implementing durable feeds, projection checkpoints, external publication, ordering, retention, worker lifecycle, or integration tests | [event-store-feeds-and-retention.md](references/event-store-feeds-and-retention.md) |
+| Diagnosing performance, contention, false conflicts, projection costs, or scaling | [event-store-optimization.md](references/event-store-optimization.md) |
+| Implementing a functional decider | [decider-pattern.md](references/decider-pattern.md) |
+| Testing event-sourced aggregates | [testing-event-sourced-aggregates.md](references/testing-event-sourced-aggregates.md) |
+| Correcting historical data or evolving event schemas | [corrections-and-schema-evolution.md](references/corrections-and-schema-evolution.md) |
+| Designing snapshots or comparing Memento with event sourcing | [memento-pattern.md](references/memento-pattern.md) |
+| Comparing PHP Event Sourcing libraries | [php-libraries.md](references/php-libraries.md) |
+
+Do not rely on this main skill alone when implementing concurrency-sensitive event-store infrastructure or reliable external publication. Read the focused reference and verify the guarantees of the actual database and messaging infrastructure.
+
+## Related Skills
 
 | Skill | Relationship |
 |---|---|
-| `domain-events` | Domain events are individual facts. Event Sourcing persists an authoritative history of facts. |
-| `php-domain-modeling` | Event-sourced domains can use aggregates, but invariants must always be protected by an appropriate consistency boundary. |
-| `persistence-patterns` | The event store is an infrastructure adapter. |
-| `application-layer` | Command handlers coordinate historical reads, decisions, and persistence. |
-| `reliable-messaging` | Covers delivery guarantees, retries, idempotency, and duplicate handling. |
+| [domain-events](../domain-events/SKILL.md) | Domain events are individual facts. Event Sourcing persists an authoritative history of facts. |
+| [php-domain-modeling](../php-domain-modeling/SKILL.md) | Event-sourced domains can use aggregates, but invariants must always be protected by an appropriate consistency boundary. |
+| [persistence-patterns](../persistence-patterns/SKILL.md) | The event store is an infrastructure adapter; per-ORM transaction and callback rules are canonical in [transaction-boundaries.md](../persistence-patterns/references/transaction-boundaries.md). |
+| [application-layer](../application-layer/SKILL.md) | Command handlers coordinate historical reads, decisions, and persistence. |
+| [reliable-messaging](../reliable-messaging/SKILL.md) | Canonical source for delivery guarantees, outbox/inbox, retries, idempotency, ordering, and duplicate handling. |
 
-## Related Patterns
+### Related Patterns
 
 - **CQRS:** Separates command and query responsibilities; optional with Event Sourcing.
 - **Outbox Pattern:** Reliably publishes messages derived from conventional database transactions or other separately governed integration operations.

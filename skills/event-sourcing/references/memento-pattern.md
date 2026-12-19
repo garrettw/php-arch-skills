@@ -117,6 +117,6 @@ See [event-store-optimization.md](event-store-optimization.md) for broader optim
 ## Related
 
 - [Event Sourcing](../SKILL.md): Events as authoritative history and snapshots as derived state.
-- [Event Store Implementation](event-store-implementation.md): Event persistence, sequencing, and stream positions.
+- [Event Store Schema, Consistency, and Conditional Append](event-store-schema-and-append.md): Event persistence, sequencing, stream positions, and conditional appends.
 - [Event Store Optimization](event-store-optimization.md): When snapshots and other performance optimizations are justified.
 - [Memento in PHP Domain Modeling](../../php-domain-modeling/references/behavioral-structural-patterns.md): Memento as a behavioral design pattern.

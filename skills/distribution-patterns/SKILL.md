@@ -1,6 +1,6 @@
 ---
 name: distribution-patterns
-description: Use this skill when designing remote interfaces or APIs, deciding how coarse-grained an endpoint or operation should be, or shaping data that crosses a process or network boundary. Covers Remote Facade and DTO (Data Transfer Object). Triggers on questions about REST/GraphQL/gRPC endpoint design, exposing use cases remotely, avoiding chatty APIs, preventing ORM entities from leaking through the API, or carrying data safely across bounded contexts or layers.
+description: Use this skill when designing remote interfaces or APIs, choosing coarse-grained operations, or shaping data that crosses a process or network boundary. Covers Remote Facade, DTOs, and HTTP/REST contracts. Triggers on REST/GraphQL/gRPC endpoint design, exposing use cases remotely, chatty APIs, leaking ORM entities, or translating across layers and contexts.
 ---
 
 # Distribution Patterns
@@ -46,6 +46,15 @@ For authentication, authorization, tenant isolation, and sensitive-data handling
 
 ## Boundary Protection (the bigger picture)
 Remote Facade and DTO are two members of a family of patterns whose job is to **protect a boundary** so internals don't leak across a seam. The same theme runs through Gateway (infrastructure), Mapper (model), Plugin (framework/extension), and Special Case (behavioral). See [boundary-protection-patterns.md](references/boundary-protection-patterns.md) for how these map onto Ports & Adapters / Hexagonal architecture — they are its intellectual foundation, not a rival to it.
+
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Understand Remote Facade rules, tradeoffs, and examples | [remote-facade.md](references/remote-facade.md) |
+| Shape boundary data with DTOs and understand why domain objects stay off the wire | [dto.md](references/dto.md) |
+| Define HTTP/REST resource naming, status codes, errors, and pagination | [http-api-contract.md](references/http-api-contract.md) |
+| See how boundary-protection patterns map onto Ports & Adapters | [boundary-protection-patterns.md](references/boundary-protection-patterns.md) |
 
 ## Related Skills
 - [application-layer](../application-layer/SKILL.md): a command and its handler are the in-process expression of a use case; a Remote Facade is its remote-facing expression.

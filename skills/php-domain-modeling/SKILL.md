@@ -117,9 +117,23 @@ When analyzing an established codebase, these are the domain-modeling smells to 
 - Never place core business rules in framework controllers, ORM callbacks, or provider adapters.
 - Never build a repository per entity. Use one repository per aggregate root to preserve consistency boundaries.
 
-## Related Patterns
-- Behavioral/structural patterns used in the domain — Strategy, Builder, Composite, State, Visitor, Observer — are catalogued in [behavioral-structural-patterns.md](references/behavioral-structural-patterns.md).
-- The five SOLID principles as applied to PHP domain and application design are in [solid-principles.md](references/solid-principles.md). DI is the backbone of Hexagonal / Ports-and-Adapters; Open/Closed is the Plugin/Strategy pattern.
-- Cross-cutting clean-code foundations — Separation of Concerns, Law of Demeter, Encapsulation, Fail Fast, YAGNI, Composition over Inheritance, KISS, DRY — are in [clean-code-foundations.md](references/clean-code-foundations.md). These are the review lenses to apply while writing or analyzing backend code.
-- [code-taste.md](references/code-taste.md) turns common AI-generated "slop" patterns (narration comments, generic naming, premature interfaces, defensive overdose, mock-everything tests) into positive instructions for writing tasteful, human-maintainable code.
-- [php-domain-idioms.md](references/php-domain-idioms.md) covers optional PHP idioms that serve the domain — enums as value objects, the Result pattern as a typed alternative to exceptions, and using traits for cross-cutting concerns.
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Choose between rich and lean persistence structures | [decision-flowchart.md](references/decision-flowchart.md) |
+| Implement the simpler default for linear procedures | [transaction-script.md](references/transaction-script.md) |
+| Implement row-set/table-centric logic | [table-module.md](references/table-module.md) |
+| Model exceptional-but-valid states without `null` | [special-case.md](references/special-case.md) |
+| Use Strategy, Builder, Composite, State, Visitor, or Observer in the domain | [behavioral-structural-patterns.md](references/behavioral-structural-patterns.md) |
+| Apply the SOLID principles to PHP domain and application design | [solid-principles.md](references/solid-principles.md) |
+| Review separation of concerns, fail fast, YAGNI, DRY, and other foundations | [clean-code-foundations.md](references/clean-code-foundations.md) |
+| Avoid AI-generated code smells and generic slop | [code-taste.md](references/code-taste.md) |
+| Use enums, Result, and traits idiomatically for the domain | [php-domain-idioms.md](references/php-domain-idioms.md) |
+
+## Related Skills
+- [bounded-contexts](../bounded-contexts/SKILL.md): which domain-logic style an area can default to.
+- [persistence-patterns](../persistence-patterns/SKILL.md): mapper/repository choices after the modeling style is chosen.
+- [application-layer](../application-layer/SKILL.md): use-case handlers and services above the domain.
+- [architecture-migration](../architecture-migration/SKILL.md): evolve an existing model incrementally when a trigger appears.
+- [event-sourcing](../event-sourcing/SKILL.md): authoritative event history as an alternative when historical facts justify it.

@@ -1,5 +1,20 @@
 # Event Store Optimization
 
+> **When to read:** Diagnosing event-store performance, false conflicts, projection cost, read or append contention, delivery backlog, or planning optimization stages.
+> For correctness-first schema and append behavior read [event-store-schema-and-append.md](event-store-schema-and-append.md); for feeds and retention read [event-store-feeds-and-retention.md](event-store-feeds-and-retention.md).
+
+## Read Only What You Need
+
+| Task | Read |
+|---|---|
+| Diagnose a bottleneck or choose an optimization stage | Guiding Principle, Diagnose the Actual Bottleneck, Progressive Optimization Stages, Benchmarking Guidance |
+| Start with minimal event-type queries or narrow them with tags/payload/granular types | Start With Event-Type-Only Queries, Reduce False Conflicts With More Selective Queries |
+| Optimize expensive reads with projections or snapshots | Optimize Expensive Reads With Projections, Snapshots Solve a Different Problem |
+| Optimize durable feeds, checkpoints, or retention | Event History as a Durable Feed |
+| Optimize external publication or ordering/throughput | Reliable External Event Publication, Ordering and Consumer Throughput |
+| Tune retries and contention | Retry and Contention Policies |
+
+
 ## Guiding Principle
 
 **Start with the simplest implementation that correctly preserves business facts and protects invariants. Optimize based on measured workload, not hypothetical scale.**
@@ -108,7 +123,7 @@ If the checkpoint advances before the projection update succeeds, an event may b
 
 Where projection state and checkpoints cannot share a transaction, implement idempotent updates and an appropriate recovery mechanism.
 
-See `event-store-implementation.md` for the transactional checkpoint pattern.
+See [event-store-feeds-and-retention.md](event-store-feeds-and-retention.md) for the transactional checkpoint pattern.
 
 ### Projections Used for Commands
 
@@ -204,7 +219,9 @@ The event may still be needed for:
 - Debugging.
 - Reprocessing after a bug fix.
 
-Retention and archival policies must account for these requirements. Make stream lifetime a deliberate modeling choice (long-lived vs per-period/process streams with explicit closure facts) and preserve provenance, ordering, checkpoints, rebuild access, and correction history when archiving. See `event-store-implementation.md`.
+Retention and archival policies must account for these requirements. Make stream lifetime a deliberate modeling choice (long-lived vs per-period/process streams with explicit closure facts).
+
+Preserve provenance, ordering, checkpoints, rebuild access, and correction history when archiving. See [event-store-feeds-and-retention.md](event-store-feeds-and-retention.md).
 
 ### Consumer-Specific Checkpoints
 
@@ -287,7 +304,7 @@ The Transactional Outbox Pattern remains appropriate when:
 
 Do not create an outbox entry merely to duplicate an event already preserved in the authoritative event history without a distinct architectural reason.
 
-See `event-store-implementation.md` for the event-feed implementation and delivery guarantees.
+See [event-store-feeds-and-retention.md](event-store-feeds-and-retention.md) for the event-feed implementation and delivery guarantees.
 
 ## 6. Ordering and Consumer Throughput
 
@@ -423,7 +440,7 @@ They do not automatically solve:
 
 Use snapshots for expensive state rehydration, projections for expensive read models, selective queries for excessive consistency-query costs, and feed optimizations for delivery backlogs.
 
-Do not introduce snapshots as a universal event-store optimization.
+Do not introduce snapshots as a universal event-store optimization. See [memento-pattern.md](memento-pattern.md) for snapshot design, compatibility, and Memento guidance.
 
 ## 10. Retry and Contention Policies
 
@@ -447,7 +464,9 @@ Do not weaken consistency guarantees simply to improve throughput.
 
 ## 11. Benchmarking Guidance
 
-This reference intentionally provides no fixed reference measurements: performance depends on schema, indexes, transaction isolation, concurrency, payload size, hardware, and workload. High-throughput or advanced configurations should also benchmark against realistic data volumes, contention, and failure scenarios rather than extrapolating from tiny datasets or an unrelated deployment.
+This reference intentionally provides no fixed reference measurements: performance depends on schema, indexes, transaction isolation, concurrency, payload size, hardware, and workload.
+
+High-throughput or advanced configurations should benchmark against realistic data volumes, contention, and failure scenarios rather than extrapolating from tiny datasets or an unrelated deployment.
 
 Relatively simple implementations can handle meaningful workloads. Measure the actual bottleneck before introducing complexity:
 

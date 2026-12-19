@@ -66,6 +66,26 @@ START
 **Problem:** Rebuilding the whole system on a new architecture to gain purity. It stalls product delivery and usually fails (see `architecture-migration`).
 **Solution:** Migrate incrementally, one touched area at a time (Strangler Fig), and only at a trigger (active feature, complex bug, new endpoint).
 
+- Never attempt a big-bang rewrite to gain architecture purity; migrate incrementally when a real trigger appears.
+
+## Boundaries
+
+### Always Do
+- Decide deployment topology and internal structure separately.
+- Default to a modular monolith; organize code by bounded context and explicit module boundaries.
+- Define context/data ownership and contracts before extracting any service.
+- Justify event sourcing, CQRS, or DDD by concrete history, read/write divergence, or invariant complexity.
+
+### Ask First
+- Ask before introducing microservices, serverless, event sourcing, CQRS, or full DDD when no concrete operational or domain need is demonstrated.
+- Ask whether an existing deployment truly needs independent scaling, ownership, or failure isolation before splitting it.
+
+### Never Do
+- Never share a database across independently deployed services or let one service reach into another's tables.
+- Never extract microservices before bounded contexts and data ownership are stable.
+- Never force DDD ceremony or event sourcing onto simple CRUD or prototypes.
+- Never treat an architecture rewrite as the prerequisite for shipping product changes.
+
 ## Related Skills
 - [php-domain-modeling](../php-domain-modeling/SKILL.md): the internal modeling decision (Transaction Script → Table Module → Domain Model) and when DDD pays off.
 - [application-layer](../application-layer/SKILL.md): the use-case/Service Layer boundary; home of command/query handlers, and of CQRS when read and write models genuinely diverge.

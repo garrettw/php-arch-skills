@@ -1,5 +1,8 @@
 # Domain Event Examples
 
+> **When to read:** Implementing the domain event shape, recording events, choosing same-transaction vs outbox delivery, or writing integration event contracts. For the decision guidance and transaction rules, read the main [domain-events skill](../SKILL.md).
+
+
 This document demonstrates the Record-Then-Publish pattern and how to choose between same-transaction in-process dispatch and durable outbox publication.
 
 ## 1. The Domain Event Shape
@@ -114,7 +117,11 @@ final class ProcessPaymentHandler
 }
 ```
 
-With any Unit-of-Work ORM (Doctrine, Cycle ORM), make flush/commit ordering explicit at the application transaction boundary and do not dispatch domain events from ORM lifecycle callbacks. With Active Record ORMs (Eloquent, CakePHP, Yii), keep dispatch out of model events and save hooks, and ensure the explicit transaction covers both the model writes and the handler work. With Doctrine, discard a closed EntityManager after a flush failure and rollback.
+Make flush/commit ordering explicit at the application transaction boundary and do not dispatch domain events from ORM lifecycle callbacks, listeners, model events, or save hooks.
+
+With Doctrine, discard a closed `EntityManager` after a flush failure and rollback. With Active Record ORMs, ensure the explicit transaction covers both model writes and handler work.
+
+See [transaction-boundaries.md](../../persistence-patterns/references/transaction-boundaries.md) for the canonical per-ORM rules.
 
 ## 4. Branch B: Durable Publication with Outbox (Integration Path)
 
@@ -156,7 +163,9 @@ final class ProcessPaymentHandler
 
 ## 5. Crossing to Another Context (Integration Event Contract)
 
-Billing translates its internal `SubscriptionPaid` into a published integration contract (for example, in the outbox relay or a small translator). Entitlements consumes only the contract, asynchronously and idempotently. The contract is owned by Billing and lives in a Published Language/`Contracts` namespace, not in Shared Kernel model code.
+Billing translates its internal `SubscriptionPaid` into a published integration contract (for example, in the outbox relay or a small translator). Entitlements consumes only the contract, asynchronously and idempotently.
+
+The contract is owned by Billing and lives in a Published Language/`Contracts` namespace, not in Shared Kernel model code.
 
 ```php
 namespace App\Contracts\Billing;

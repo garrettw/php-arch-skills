@@ -86,3 +86,19 @@ Emit logs, metrics, and traces at delivery and infrastructure boundaries, where 
 - Never mix Domain code with infrastructure SDKs.
 - Never violate the dependency rule: Domain must not import database, HTTP, or messaging libraries. If it does, the boundary is broken (this is the classic *leaky abstraction* design-debt smell).
 - Never let application or domain code depend on a vendor- or transport-shaped abstraction (`StripeHttpWrapper`, `ElasticsearchHttpClient`). It depends on the capability-named port; only the adapter knows the vendor.
+
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| See structural examples of provider adapters | [adapter-design-examples.md](references/adapter-design-examples.md) |
+| Design a Gateway (Port + Adapter) at an external-system seam | [gateway.md](references/gateway.md) |
+| Design a Mapper that translates representations without business rules | [mapper.md](references/mapper.md) |
+| Add logs, metrics, and traces at boundaries | [operational-signals.md](references/operational-signals.md) |
+
+## Related Skills
+- [distribution-patterns](../distribution-patterns/SKILL.md): Remote Facade/DTO and the boundary-protection pattern family.
+- [persistence-patterns](../persistence-patterns/SKILL.md): persistence adapters and Data Mapper.
+- [dependency-injection](../dependency-injection/SKILL.md): port naming and composition-root wiring.
+- [security-architecture](../security-architecture/SKILL.md): trust boundaries, secrets, and callback verification.
+- [domain-events](../domain-events/SKILL.md) and [reliable-messaging](../reliable-messaging/SKILL.md): durable integration after commit.

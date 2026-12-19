@@ -70,6 +70,16 @@ If modifying a legacy class that uses a service locator (`Container::getInstance
 - Never let a plugin become a backdoor: it must not reach into core internals, write to the database directly, or skip domain invariants. Plug in via the defined Port only.
 - Never add a new dependency when an existing one already does the job; reuse before reaching for a package.
 
-## Related Patterns
-- The **Factory** pattern (variant selection, composition-root wiring, Singleton as anti-pattern) is covered in [creation-patterns.md](references/creation-patterns.md).
-- The five SOLID principles and the clean-code foundations that motivate this wiring are in [solid-principles.md](../php-domain-modeling/references/solid-principles.md) and [clean-code-foundations.md](../php-domain-modeling/references/clean-code-foundations.md).
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Use or design Plugin extension points and boundary-protection patterns | [plugin.md](references/plugin.md) |
+| Use Factory creation patterns and keep Singleton as an anti-pattern | [creation-patterns.md](references/creation-patterns.md) |
+| Migrate legacy service locators incrementally | [migration-sequence.md](references/migration-sequence.md) |
+| Apply SOLID and clean-code foundations to wiring | [solid-principles.md](../php-domain-modeling/references/solid-principles.md) and [clean-code-foundations.md](../php-domain-modeling/references/clean-code-foundations.md) |
+
+## Related Skills
+- [infrastructure-boundaries](../infrastructure-boundaries/SKILL.md): adapters implemented at the composition root; Gateway and Mapper boundaries.
+- [application-layer](../application-layer/SKILL.md): handler orchestration depends on injected ports and repositories.
+- [domain-events](../domain-events/SKILL.md): inject dispatchers and transaction managers rather than calling static globals.

@@ -14,10 +14,20 @@ Big-bang rewrites are risky and halt product momentum. Migrate only when activel
 | Fixing a complex bug in legacy code        | Standards-compliance refactor of inactive code |
 | Exposing a web feature as an API endpoint  | Preference for architecture purity             |
 
-Migrate with evolutionary, touched-area changes using vertical slices and temporary compatibility shims. This is the **Strangler Fig** approach: grow new behavior alongside the legacy system, move behavior across behind seams, and remove the legacy only once it carries nothing (see [strangler-fig.md](references/strangler-fig.md)). The delivery mechanics — transitional architecture, event interception, legacy mimics, diverting the flow — are catalogued in [legacy-displacement-patterns.md](references/legacy-displacement-patterns.md). It is the antidote to the big-bang rewrite, which fails because replacements take too long, users can't wait for features, and much of the old behavior isn't actually wanted.
+Migrate with evolutionary, touched-area changes using vertical slices and temporary compatibility shims.
+
+This is the **Strangler Fig** approach: grow new behavior alongside the legacy system, move behavior across behind seams, and remove the legacy only once it carries nothing (see [strangler-fig.md](references/strangler-fig.md)).
+
+The delivery mechanics — transitional architecture, event interception, legacy mimics, diverting the flow — are catalogued in [legacy-displacement-patterns.md](references/legacy-displacement-patterns.md).
+
+This is the antidote to the big-bang rewrite, which fails because replacements take too long, users can't wait for features, and much of the old behavior isn't actually wanted.
 
 ## System Overview
-This skill guides the process of moving PHP applications toward a cleaner architecture through incremental, touched-area migrations using vertical slices and temporary compatibility shims. Migration works from the edge inward: lock behavior with characterization tests, extract the use case into a handler behind the existing entry point, then push rules down into the domain (workflow 2). The inside-out order (discover the domain, model aggregates and value objects, define ports, implement use cases, add adapters last) is for designing new code, such as a new context or a greenfield slice, not for moving existing behavior.
+This skill guides the process of moving PHP applications toward a cleaner architecture through incremental, touched-area migrations using vertical slices and temporary compatibility shims.
+
+Migration works from the edge inward: lock behavior with characterization tests, extract the use case into a handler behind the existing entry point, then push rules down into the domain (workflow 2).
+
+The inside-out order (discover the domain, model aggregates and value objects, define ports, implement use cases, add adapters last) is for designing new code, such as a new context or a greenfield slice, not for moving existing behavior.
 
 ## Numbered Workflows
 
@@ -40,10 +50,14 @@ If migrating a specific use case (e.g., one API endpoint or queue job):
 ### 3. Managing Compatibility Shims
 If introducing a temporary class to bridge old and new code (e.g., a legacy facade implementing a new interface):
 1. **Mark Clearly.** Name it clearly as temporary (e.g., `LegacyUserAdapter`).
-2. **Define Removal Conditions.** Add comments specifying what must happen before it can be removed (e.g., "@todo Remove once all Controllers are migrated to Handlers"). These shims are **transitional architecture** — they exist only so new and legacy coexist, and you delete them when migration completes (see [strangler-fig.md](references/strangler-fig.md) and the delivery patterns in [legacy-displacement-patterns.md](references/legacy-displacement-patterns.md)).
+2. **Define Removal Conditions.** Add comments specifying what must happen before it can be removed (e.g., "@todo Remove once all Controllers are migrated to Handlers").
+   - These shims are **transitional architecture**: they exist only so new and legacy coexist, and you delete them when migration completes.
+   - See [strangler-fig.md](references/strangler-fig.md) and the delivery patterns in [legacy-displacement-patterns.md](references/legacy-displacement-patterns.md).
 
 ### 4. Rolling Out Production Schema Changes
-If application versions overlap during deployment or a table is too large for a blocking migration, use an expand-migrate-contract rollout. Keep old and new code compatible while data is backfilled in bounded, restartable batches, and delay destructive schema changes until rollback is no longer needed. See [production-schema-rollout.md](references/production-schema-rollout.md).
+If application versions overlap during deployment or a table is too large for a blocking migration, use an expand-migrate-contract rollout. Keep old and new code compatible while data is backfilled in bounded, restartable batches.
+
+Delay destructive schema changes until rollback is no longer needed. See [production-schema-rollout.md](references/production-schema-rollout.md).
 
 ## Boundaries
 
@@ -58,4 +72,20 @@ If application versions overlap during deployment or a table is too large for a 
 - Never mix massive feature changes with architectural migrations. Move the code first, prove it works, then change the feature.
 - Never leave half-migrated workflows. If you start migrating a use case, finish it.
 - Never attempt a big-bang rewrite of the whole system. Use the Strangler Fig approach (see [strangler-fig.md](references/strangler-fig.md)): grow the new system alongside the legacy and remove the legacy only once it carries nothing.
-- Never pursue **Feature Parity** — replicating the old system's full "as-is" behavior on a new stack. It drives a big-bang cutover and rebuilds behavior that isn't wanted. Migrate by business capability and needed outcome instead (see [legacy-displacement-patterns.md](references/legacy-displacement-patterns.md)).
+- Never pursue **Feature Parity** — replicating the old system's full "as-is" behavior on a new stack. It drives a big-bang cutover and rebuilds behavior that isn't wanted.
+- Migrate by business capability and needed outcome instead (see [legacy-displacement-patterns.md](references/legacy-displacement-patterns.md)).
+
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Understand Strangler Fig activities and incremental modernization | [strangler-fig.md](references/strangler-fig.md) |
+| Use transitional architecture, event interception, legacy mimics, or diverting the flow | [legacy-displacement-patterns.md](references/legacy-displacement-patterns.md) |
+| Roll out expand-migrate-contract schema changes under live traffic | [production-schema-rollout.md](references/production-schema-rollout.md) |
+
+## Related Skills
+- [php-domain-modeling](../php-domain-modeling/SKILL.md): choose the target domain-modeling style for a touched area.
+- [application-layer](../application-layer/SKILL.md): extract use cases into handlers during a vertical slice.
+- [testing-strategy](../testing-strategy/SKILL.md): characterization tests and architecture tests that lock behavior before refactoring.
+- [persistence-patterns](../persistence-patterns/SKILL.md): data source and transaction choices for the new slice.
+- [bounded-contexts](../bounded-contexts/SKILL.md): use business capabilities as migration seams and boundaries.

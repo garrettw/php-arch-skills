@@ -1,6 +1,6 @@
 ---
 name: persistence-patterns
-description: Use this skill when implementing database persistence, choosing a data source pattern, managing repository interfaces, writing mappers, or splitting large repositories. Assumes the decision between a rich domain model and a lean ORM model has already been made by the php-domain-modeling skill.
+description: Use this skill when implementing database persistence in PHP. Covers choosing a data source pattern (Table Data Gateway, Active Record, Data Mapper), managing repository interfaces, writing mappers, setting transaction/flush boundaries, and splitting large repositories. Assumes the domain-modeling style (lean ORM vs rich domain model) has already been chosen with php-domain-modeling.
 ---
 
 # Persistence, Mappers & Repositories in PHP
@@ -20,7 +20,7 @@ A library or package that simply exposes data objects should not include mappers
 A lean ORM entity and a rich domain object are not an either/or choice for the whole application. An ORM entity can itself carry rich behavior when its invariants are testable in plain PHP: this fits Data Mapper ORMs such as Doctrine or Cycle ORM directly, and Active Record ORMs (Eloquent, CakePHP, Yii) only if the rules remain testable without the model base class. Introduce a separate mapped domain model only when the representation must diverge or ORM runtime behavior compromises invariants. See `php-domain-modeling`, workflow 2, for the ORM middle path and runtime caveats for Doctrine and other ORMs.
 
 ## Data Source Spectrum & Gateway vs Repository
-Persistence structure is a separate axis from domain-logic style. There is a progression of increasing separation between business logic and storage: **Table Data Gateway → Row Data Gateway → Active Record → Data Mapper**. Pick the lightest one that fits the area: a [Table Data Gateway](references/table-data-gateway.md) for rows with no behavior, [Active Record](references/active-record.md) for CRUD-heavy areas with modest rules, and a [Data Mapper](references/data-mapper.md) when a rich domain model must stay free of persistence concerns. Avoid Row Data Gateway in new code. [data-source-patterns.md](references/data-source-patterns.md) is the full treatment of the spectrum, its philosophy, and when Active Record has outgrown its limits.
+Persistence structure is a separate axis from domain-logic style. There is a progression of increasing separation between business logic and storage: **Table Data Gateway → Row Data Gateway → Active Record → Data Mapper**. Pick the lightest one that fits the area: a [Table Data Gateway](references/table-data-gateway.md) for rows with no behavior, [Active Record](references/active-record.md) for CRUD-heavy areas with modest rules, and a [Data Mapper](references/data-mapper.md) when a rich domain model must stay free of persistence concerns. Avoid [Row Data Gateway](references/row-data-gateway.md) in new code. [data-source-patterns.md](references/data-source-patterns.md) is the full treatment of the spectrum, its philosophy, and when Active Record has outgrown its limits.
 
 The distinction between a **Gateway** and a **Repository** is subtle but critical:
 - A **Gateway thinks in tables**: "How do I fetch rows from this table?" It returns rows/recordsets and uses persistence language.
@@ -100,3 +100,22 @@ The Repository pattern is DRY applied to data access (one authoritative place kn
 - Never introduce CQRS (separate read and write models or stores) before the application has divergent read/write workloads. Lean queries alongside aggregate writes do not count as CQRS and need no such justification.
 - Never strictly create one repository per entity. Reaching for an entity-level repository bypasses aggregate consistency and scatters persistence logic; design one repository per aggregate root instead.
 - Never add a cache without defining its staleness, invalidation, and tenant/authorization key scope.
+
+## Reference Usage
+
+| Task | Reference |
+|---|---|
+| Compare data source patterns across the spectrum, including Row Data Gateway | [data-source-patterns.md](references/data-source-patterns.md), [row-data-gateway.md](references/row-data-gateway.md) |
+| Implement Table Data Gateway, Active Record, or Data Mapper | [table-data-gateway.md](references/table-data-gateway.md), [active-record.md](references/active-record.md), [data-mapper.md](references/data-mapper.md) |
+| Understand ORM-internal Object-Relational patterns | [orm-patterns.md](references/orm-patterns.md) |
+| Use patterns surrounding the ORM (Metadata Mapping, Query Object, Repository, Value Object) | [orm-architecture-patterns.md](references/orm-architecture-patterns.md) |
+| Set transaction, flush, and commit boundaries (canonical per-ORM rules) | [transaction-boundaries.md](references/transaction-boundaries.md) |
+| Choose lean reads, caching, and performance approaches | [performance-and-caching.md](references/performance-and-caching.md) |
+| Choose persistence structure and read/write models (canonical decision flow) | [php-domain-modeling/references/decision-flowchart.md](../php-domain-modeling/references/decision-flowchart.md) |
+
+## Related Skills
+- [php-domain-modeling](../php-domain-modeling/SKILL.md): chooses the domain-modeling style and owns the canonical persistence decision flowchart.
+- [dependency-injection](../dependency-injection/SKILL.md): repository interface naming and composition-root wiring.
+- [application-layer](../application-layer/SKILL.md): owns use-case orchestration and transaction boundaries.
+- [domain-events](../domain-events/SKILL.md): records same-transaction and durable events.
+- [reliable-messaging](../reliable-messaging/SKILL.md): outbox/inbox delivery and retries after commit.
