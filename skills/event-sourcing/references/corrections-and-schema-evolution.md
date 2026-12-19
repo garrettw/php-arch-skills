@@ -24,6 +24,17 @@ If an actual business operation produced the wrong result, preserve the fact tha
 
 The history then explains both the original outcome and its correction, including the actor and reason when appropriate. Never edit the original events to make the mistake disappear.
 
+### Correction as a Feature
+
+When corrections are a recurring business need, design them as an explicit capability rather than an ad hoc script:
+
+- Record stable identifiers, actor, reason, and the affected event or business reference so affected history can be found reliably.
+- Make correction operations idempotent; a retried batch must not apply the same correction twice.
+- Re-check for later corrections before overwriting or superseding derived state.
+- Preserve what was corrected and why; do not hide the correction only in a projection.
+
+Bulk correction tooling is workflow-specific. Treat any metadata fields such as build or batch identifiers as examples, not mandatory event fields.
+
 ## 3. An Event Schema Has Changed
 
 When event payload structures evolve:
@@ -66,6 +77,8 @@ Immutable history complicates privacy and retention requirements. Address privac
 - Support anonymization, tombstoning, or explicitly governed retention when required.
 
 Crypto-shredding is not automatically sufficient for every legal or regulatory requirement (e.g., some erasure obligations demand more than unreadability). Validate the actual obligations before choosing an approach.
+
+Library and database support for encryption, crypto-shredding, and upcasting varies; check the current version's documentation and test the actual deletion/read behavior rather than assuming a feature covers your obligations.
 
 ## 6. A Stream Is Fundamentally Unusable (Last Resort)
 

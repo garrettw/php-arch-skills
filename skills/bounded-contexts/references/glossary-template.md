@@ -32,3 +32,4 @@ _Avoid_: [Explain the trap, e.g., conflating identity (User) with participation 
 - **Be Precise**: If a term is overloaded (like "Assignment"), prefer a qualified term (like "Group Learning Path Assignment" or "License Assignment").
 - **Establish Ownership**: Clearly state which bounded context owns the lifecycle and rules for the term.
 - **Clarify Projections**: If a term is a reporting-oriented projection derived from source facts, state that clearly and identify the source context.
+- **Keep Contracts Separate**: Record published integration contracts in the context map or a contracts reference, not as glossary domain terms or Shared Kernel model concepts.

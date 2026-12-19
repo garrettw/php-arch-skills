@@ -44,7 +44,7 @@ See [solid-principles.md](../php-domain-modeling/references/solid-principles.md)
 If you are creating or reviewing a use-case coordinator (service, handler, operation, action, interactor):
 1. **Name it after the use case**, not the CRUD verb. E.g., `CompleteEnrollment`, `InvoiceCustomer`, not `CustomerService.update`.
 2. **Make it the single entry point.** One operation per use case; the controller/CLI/queue adapter only adapts input and delegates here.
-3. **Orchestrate, do not decide.** The service loads state, calls domain objects/policies/table modules to make the business decision, persists the result, and records its events in the outbox in the same transaction (a relay publishes them after commit; see `domain-events`). It must not contain the business rules itself.
+3. **Orchestrate, do not decide.** The service loads state, calls domain objects/policies/table modules to make the business decision, and persists the result. Choose the event delivery path explicitly: invoke same-transaction in-process handlers for local reactions that must commit atomically, and write events to the outbox (or authoritative event history) in the same transaction when facts must survive commit or cross a context boundary (a relay/feed publishes after commit; see `domain-events`). It must not contain the business rules itself.
 4. **Bound the transaction at the service.** The transaction begins when the operation starts and ends when it returns — that is the unit of work.
 
 ### 1. Refactoring Controllers
@@ -83,7 +83,7 @@ When analyzing an established codebase, look for these application-layer smells 
 - Always keep controllers thin; they should act purely as HTTP adapters.
 - Always give each use case a single, well-named entry point in the Service/Application Layer (a service or handler).
 - Always use the [Directory Structure Templates](references/directory-structure-templates.md) when adding command and query handlers.
-- Always let the handler load data, call domain objects/policies, save state, and record events in the outbox in the same transaction.
+- Always let the handler load data, call domain objects/policies, save state, and choose the event delivery path explicitly: same-transaction in-process dispatch for atomic local reactions, or outbox/event-feed writes in the same transaction for facts that must survive commit or cross a boundary (see `domain-events`).
 - Always treat the handler as an Application Service: it orchestrates the domain and manages side effects, but does **not** contain business rules itself (see [service-layer.md](references/service-layer.md)).
 - Always push business decisions down into the domain; if the entity is anemic and the service holds everything, you have recreated a Transaction Script with extra indirection.
 
@@ -91,7 +91,7 @@ When analyzing an established codebase, look for these application-layer smells 
 - Ask before introducing intermediate Command classes or Request DTOs if they do not add meaningful domain context.
 
 ### Never Do
-- Never chain services together (e.g., Service A calls Service B calls Service C). A handler should own one complete business result.
+- Never chain services together in a request flow (e.g., Service A calls Service B calls Service C so no handler owns the complete result). A handler should own one complete business result. Deliberate multi-step coordination across transactions or contexts belongs in an explicit process manager or saga outside the domain (see `reliable-messaging`).
 - Never place business rules (decisions, invariants, calculations) inside a service; delegate them to the domain.
 - Never place framework-specific globals (like request or session singletons) inside Application Handlers or Domain objects.
 - Never let controllers contain persistence orchestration or cross-context policies.

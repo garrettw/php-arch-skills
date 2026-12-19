@@ -27,7 +27,7 @@ If a state change and a message must agree:
 1. **Write atomically.** Persist the aggregate changes and an outbox record in the same database transaction.
 2. **Publish separately.** A worker claims unpublished outbox records, publishes them, and marks them delivered only after broker confirmation.
 3. **Expect duplicates.** A crash after publish but before marking delivered causes a repeat; consumers must be idempotent.
-4. **Retain and observe.** Keep enough delivery state for retries and diagnosis, and define how old outbox rows are archived or removed.
+4. **Retain and observe.** Keep enough delivery state for retries and diagnosis, and define how old outbox rows are archived or removed. Apply data minimization and retention to outbox payloads, message logs, and dead letters too: durable copies can outlive the primary record. Protect any required personal data and define deletion or crypto-shredding consistent with [security-architecture](../security-architecture/SKILL.md).
 
 Do not publish to the broker before the database commit, or commit the database and then publish without an outbox. Either ordering can lose a message or expose an event for state that never committed. See [transaction-boundaries.md](../persistence-patterns/references/transaction-boundaries.md).
 
@@ -83,3 +83,4 @@ If the workflow is short and belongs to one database, prefer one local transacti
 - [persistence-patterns](../persistence-patterns/SKILL.md): defines repository and transaction choices; see its [transaction-boundary guidance](../persistence-patterns/references/transaction-boundaries.md).
 - [infrastructure-boundaries](../infrastructure-boundaries/SKILL.md): isolates brokers and external providers behind adapters.
 - [testing-strategy](../testing-strategy/SKILL.md): use integration tests for persistence and message-boundary behavior.
+- [security-architecture](../security-architecture/SKILL.md): sensitive-data handling, retention, and deletion obligations that apply to durable messages and logs.

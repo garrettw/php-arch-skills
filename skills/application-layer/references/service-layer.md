@@ -11,7 +11,7 @@ A service (or handler, or operation) is one business use case. It:
 
 - **Orchestrates and coordinates** work across the domain, persistence, and side effects.
 - **Defines a clear entry point** for the use case — one well-named operation that clients call.
-- **Controls transactions** and **manages side effects** (recording events in the outbox, sending messages after commit).
+- **Controls transactions** and **manages side effects** (choosing same-transaction in-process handling or durable outbox/event-feed publication, and sending external messages only after commit).
 - **Isolates presentation technology** — the same service is called by HTTP controllers, CLI commands, and queue workers.
 
 ### A Service is NOT the business rules

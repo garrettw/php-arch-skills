@@ -204,7 +204,7 @@ The event may still be needed for:
 - Debugging.
 - Reprocessing after a bug fix.
 
-Retention and archival policies must account for these requirements.
+Retention and archival policies must account for these requirements. Make stream lifetime a deliberate modeling choice (long-lived vs per-period/process streams with explicit closure facts) and preserve provenance, ordering, checkpoints, rebuild access, and correction history when archiving. See `event-store-implementation.md`.
 
 ### Consumer-Specific Checkpoints
 
@@ -445,13 +445,18 @@ A high false-conflict rate suggests the consistency query might be too broad. Re
 
 Do not weaken consistency guarantees simply to improve throughput.
 
-## 11. Benchmarking and Reference Measurements
+## 11. Benchmarking Guidance
 
-Relatively simple implementations can handle meaningful workloads.
+This reference intentionally provides no fixed reference measurements: performance depends on schema, indexes, transaction isolation, concurrency, payload size, hardware, and workload. High-throughput or advanced configurations should also benchmark against realistic data volumes, contention, and failure scenarios rather than extrapolating from tiny datasets or an unrelated deployment.
 
-The authoritative event history can also serve as a durable source for projections and external feeds.
+Relatively simple implementations can handle meaningful workloads. Measure the actual bottleneck before introducing complexity:
 
-Measure realistic workloads before introducing complexity.
+- Use production-like event counts and concurrent writers.
+- Measure both throughput and tail latency, including retry/conflict behavior.
+- Include projection lag and external feed delivery, not only append speed.
+- Record the database, isolation level, worker counts, and hardware for any result you publish.
+
+The authoritative event history can also serve as a durable source for projections and external feeds. Measure realistic workloads before introducing complexity.
 
 ## Final Principles
 

@@ -239,6 +239,8 @@ For multiple or chained reads, capture the watermark before the first read and u
 
 A global position must never be interpreted as proof of causal ordering between independent events. It establishes a well-defined serialization order.
 
+**Isolation matters.** Use a `REPEATABLE READ` (or stronger) consistent snapshot for reading the high watermark and matching events. Use `READ COMMITTED` for the lock-then-check append transaction so the validation query sees commits that completed before the lock was acquired. Do not mix snapshot levels or read a watermark outside the snapshot that produced the event data: an inconsistent read can admit a decision based on stale facts.
+
 ## 5. Atomic Conditional Append
 
 A simple correct implementation can use the singleton `event_log_head` row to serialize appends.
@@ -427,6 +429,17 @@ If the transaction fails, neither the projection updates nor the checkpoint adva
 
 If projection state and checkpoints cannot share a transaction, use idempotent projection updates and a reliable recovery strategy. Never advance the checkpoint before the corresponding state changes are safely applied.
 
+### PHP Worker Lifecycle
+
+Long-running projection and feed workers need operational care beyond the checkpoint logic:
+
+- Process bounded batches inside short transactions; do not hold one transaction open for the whole run.
+- Clear the ORM/EntityManager (or equivalent) between batches, release references, and reconnect or recycle database connections according to your framework and proxy behavior.
+- Handle memory growth and shutdown signals deliberately so the current batch commits or rolls back cleanly and the checkpoint is not advanced prematurely.
+- Record failures with consumer name and position; expose lag and retry metrics.
+- Avoid dispatching external side effects during replay or catch-up.
+- Verify the actual worker semantics of Symfony Messenger, Laravel queues/Octane, Ecotone, or Patchlevel for your versions before relying on them.
+
 ### Rebuilding Projections
 
 A projection can be discarded and rebuilt from the authoritative event history.
@@ -571,6 +584,16 @@ The full history may be needed for:
 - Reprocessing after a bug fix.
 
 Any archival, retention, or deletion policy must account for these requirements and the application's legal obligations.
+
+### Stream Lifetimes and Closing the Books
+
+A stream is a consistency/read boundary, not automatically a lifetime container. Decide deliberately between long-lived streams and streams scoped to a business period or process. When a period closes and late changes must be governed, record an explicit closing fact such as `PeriodClosed` and define how late events are handled; do not rely only on an application convention or a projection cutoff.
+
+- Per-period streams can bound query and reconstruction cost, but they complicate cross-period invariants and global reporting.
+- Long-lived streams keep continuity, but queries and snapshots must be designed for growing history.
+- Summary events are business facts; snapshots are derived optimizations. Neither replaces authoritative history by itself.
+
+Archival must preserve provenance, event order, checkpoints, rebuild/audit access, and the ability to apply later corrections. An archive is not a license to apply message-queue cleanup semantics. See [corrections-and-schema-evolution.md](corrections-and-schema-evolution.md) for correction procedures and legal retention caveats.
 
 Do not apply message-queue cleanup semantics to authoritative event history.
 

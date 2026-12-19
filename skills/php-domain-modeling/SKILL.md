@@ -55,7 +55,7 @@ If you are deciding how to organize a feature's business logic:
 3. **Consider a Table Module for row-set logic.** If the feature computes over many rows of one table (totals, summaries, batch updates) or backs a data-grid/report UI, use a Table Module: one class per table operating on a recordset, paired with a thin gateway. Move to a Domain Model once the rules become individualized per row (per-customer pricing, tax exemptions, regional rules, contract terms, subscriptions).
 4. **Otherwise evaluate Domain Behavior.** Does the feature have meaningful invariants, business rules, state transitions, or cross-context policy that need object identity and relationships?
 5. **Evaluate Testability.** Would the core rule be easier to test in-memory without booting the framework or database?
-6. **If Yes to either 4 or 5:** Propose building a rich domain object. Note that this will require separating persistence into mappers and repositories (see the `persistence-patterns` skill).
+6. **If Yes to either 4 or 5:** Propose building a rich domain object. Decide persistence separately: a rich ORM entity (e.g., a Doctrine entity with behavior) is often sufficient if its invariants can be exercised in plain PHP without booting the framework or database. Introduce a separate domain model with mappers/repositories only when the domain representation must diverge from the schema or ORM runtime behavior (lazy loading, lifecycle callbacks, UnitOfWork) compromises invariants or testability. Do not create two 1:1 synchronized entity layers without a concrete reason (see `persistence-patterns`).
 7. **If No to both:** Propose using lean ORM entities directly. Do not build a separate pure PHP domain object.
 
 ### 3. Structuring Services and Handlers
@@ -63,13 +63,14 @@ If you are writing an application service or handler:
 1. **Load data:** Retrieve required state from repositories or adapters.
 2. **Decide:** Pass the data to a rich domain object to make the business decision.
 3. **Persist:** Save the result via the repository.
+4. **Use a domain service sparingly.** Add a domain service only for a stateless domain rule that spans concepts and belongs on no single entity or value object. Loading, transaction control, and use-case coordination belong in the application service.
 
 ### 4. Defining Aggregate Boundaries
 If deciding whether related entities belong in the same aggregate:
 1. **Transaction Consistency.** Must they be consistent together in a single transaction? If yes, place them in the same aggregate.
 2. **Reference other aggregates by ID only.** Inside an aggregate, objects may hold direct references to each other. Across aggregates, hold only the other root's ID. If one entity seems to need a direct object reference to another, either they belong in the same aggregate or the reference should become an ID.
-3. **Keep aggregates small.** If loading an aggregate pulls in many entities to protect only a few invariants, or concurrent users keep conflicting on it, split it into smaller aggregates and use domain events for eventual consistency.
-4. **Rule:** One aggregate per transaction. Cross-aggregate consistency is handled via domain events, not distributed transactions.
+3. **Keep aggregates small.** If loading an aggregate pulls in many entities to protect only a few invariants, or concurrent users keep conflicting on it, split it into smaller aggregates and use durable events or processes for eventual consistency when intermediate states are acceptable.
+4. **Rule of thumb:** Prefer one aggregate changed per transaction; size aggregates around the invariants they protect. A single local database transaction may deliberately change more than one aggregate when a business invariant genuinely requires immediate atomicity and the storage supports it; document why and check whether an aggregate boundary is actually wrong. When eventual consistency is acceptable, use durable events/processes with explicit failure handling. Never assume atomicity across independent databases or stores; cross-store invariants need an explicit consistency mechanism (see `event-sourcing/references/command-context-consistency.md`).
 
 ### 5. Modeling Exceptional-but-Valid States
 If a query or method might return "nothing" or a degenerate state (`null` customer, empty cart, no discount):
@@ -91,6 +92,8 @@ When analyzing an established codebase, these are the domain-modeling smells to 
 - **Reaching through object chains.** `$a->getB()->getC()->doSomething()` across aggregates or value objects (Law of Demeter) — ask the owning object to do the work instead.
 - **Public state with no protection.** Entities with public/settable fields that let external code break an invariant instead of going through a method (Encapsulation).
 - **Premature abstraction.** Interfaces, base classes, or strategy hierarchies with a single implementation and no second use case on the horizon (YAGNI) — see [clean-code-foundations.md](references/clean-code-foundations.md).
+- **DDD ceremony without payoff.** A domain service that only loads/saves and coordinates (that is application-layer work), a factory or interface for a simple constructor, a value object for every scalar, or a domain event with no real consumer all add indirection without protecting an invariant.
+- **ORM runtime leaking into decisions.** Invariants or rules that trigger lazy loading, dirty tracking, or callbacks, or that only pass when a database/session is booted. Keep domain decisions runnable with plain PHP; use Doctrine callbacks only for persistence mechanics.
 
 ## Boundaries
 
@@ -103,13 +106,14 @@ When analyzing an established codebase, these are the domain-modeling smells to 
 - Always use "unique identity that persists" → Entity, "defined only by attributes" → Value Object when deciding between the two.
 - Always model an exceptional-but-valid state as a Special Case object ([special-case.md](references/special-case.md)) instead of returning `null`, but never use a Special Case to mask a genuine error.
 - Always name classes and methods for the responsibility or business capability they carry (`InvoiceCalculator`, `PaymentGateway`), and name values for what they *mean* (`invoice`, `pendingOrders`) rather than their type (`data`, `result`, `list`).
+- Always use the context's ubiquitous language in code; record terms and ownership with the `bounded-contexts` glossary template.
 
 ### Ask First
 - Ask before extracting intermediate Command classes, Request DTOs, or "domain services" unless they carry meaningful domain data.
 - Ask before splitting a lean CRUD entity into a full DDD aggregate.
 
 ### Never Do
-- Never chain services together (e.g., Service A calls Service B calls Service C). Each handler should own one complete business result.
+- Never hide a multi-step workflow behind a chain of cooperating services (e.g., Service A calls Service B calls Service C). Each application handler should own one complete business result; for genuinely multi-step coordination, use an explicit process manager or saga at the application layer (see `reliable-messaging`).
 - Never place core business rules in framework controllers, ORM callbacks, or provider adapters.
 - Never build a repository per entity. Use one repository per aggregate root to preserve consistency boundaries.
 

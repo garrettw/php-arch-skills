@@ -66,6 +66,7 @@ If modifying a legacy class that uses a service locator (`Container::getInstance
 ### Never Do
 - Never use service locators inside domain objects, application handlers, or policies. They hide dependencies and couple core code to the framework.
 - Never implement a service as a Singleton or static global instance (`::getInstance()`). Register it in the container (shared, if one instance is needed) and inject it.
+- Never call a static/global event dispatcher, transaction manager, or clock from domain or application code. Inject it through a port or constructor dependency so the use case can choose the delivery path and be tested without the framework (see `domain-events`).
 - Never let a plugin become a backdoor: it must not reach into core internals, write to the database directly, or skip domain invariants. Plug in via the defined Port only.
 - Never add a new dependency when an existing one already does the job; reuse before reaching for a package.
 

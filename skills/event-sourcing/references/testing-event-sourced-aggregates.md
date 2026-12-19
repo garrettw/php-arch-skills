@@ -78,7 +78,7 @@ These need the real event store (or a test double with matching semantics):
 - **Upcasting:** historical event schemas convert correctly.
 - **Reactor behavior:** correct external behavior, retries, and duplicate handling.
 
-Integration tests also verify what in-memory tests cannot: event-store persistence, conditional append semantics, transactions, and publication guarantees.
+Integration tests also verify what in-memory tests cannot: event-store persistence, conditional append semantics, transactions, and publication guarantees. A store double used for concurrency or conditional-append tests must implement the same conditional semantics as the real store; otherwise it proves only wiring, not correctness.
 
 ## Key Rules
 

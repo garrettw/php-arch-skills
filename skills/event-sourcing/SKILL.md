@@ -32,14 +32,14 @@ Related concepts, but separate architectural decisions:
 - **Eventual consistency:** Projections may update synchronously or asynchronously. Event Sourcing does not inherently require eventual consistency.
 - **Microservices:** An event-sourced application can be a conventional monolith using a single relational database.
 - **Aggregates:** Aggregate-based event streams are one implementation approach, not a prerequisite.
-- **Message brokers:** An event store is not necessarily a message broker. Persisting authoritative business facts and delivering integration messages are separate concerns.
+- **Message brokers:** An event store is not necessarily a message broker. Persisting authoritative business facts and delivering integration messages are separate concerns. A broker alone is not an event store: it cannot reconstruct authoritative state or enforce conditional appends against history unless it provides equivalent guarantees.
 - **Transactional outboxes:** An outbox is a reliable messaging pattern for coordinating conventional persistence with message publication. Event Sourcing can eliminate the need for a separate outbox entry when the event history itself is the authoritative record of the business change.
 
 Event Sourcing determines how authoritative application state is persisted. It does not dictate deployment architecture, messaging infrastructure, or the object model.
 
 ## Architectural Stance
 
-**Model business behavior explicitly. Choose event-sourced persistence when preserving business facts as the authoritative record provides sufficient value. Default to event-oriented domain modeling, not automatically to event-sourced persistence.**
+**Model business behavior explicitly. Choose event-sourced persistence when preserving business facts as the authoritative record provides sufficient value. Prefer event-oriented domain modeling when it clarifies decisions and facts, but do not assume every domain needs it or that it implies event-sourced persistence.**
 
 Do not begin domain design by assuming database tables and CRUD operations accurately represent the business. Understand the decisions, processes, events, and information needs first.
 
@@ -134,6 +134,9 @@ When evaluating whether to event-source a domain, bounded context, or applicatio
 
 If none of the motivations provides meaningful value, use conventional persistence. Do not assume an entire application needs one persistence strategy — selective Event Sourcing is valid, provided ownership, integration, and consistency boundaries are explicit.
 
+### Pilot Before Full Adoption
+Prefer a small, low-consequence feature or bounded context with a finite lifecycle for a first implementation. Define an exit or rollback path, and avoid learning the core domain, a new modeling style, and new tooling all at once. Expand only when the pilot shows concrete value and the team can operate versioning, replay, consistency, and monitoring. Treat this as practical risk reduction, not a mandatory gate.
+
 ## Core Concepts
 
 - **Event:** An immutable fact describing something that happened in the past and caused a state transition. Past-tense naming (`OrderPlaced`, `PaymentReceived`, `VehicleInspected`). An event is not a command, intention, or instruction.
@@ -178,6 +181,8 @@ Define consistency boundaries around the historical facts each command needs:
 No permanent, centralized aggregate object is required. Different capabilities can derive different representations from the same event history.
 
 This is especially useful when capabilities have overlapping but distinct information and consistency requirements.
+
+**Status:** CCC is an approach; DCB is an emerging specification with multiple implementations and active debate about day-two trade-offs. Evaluate it against your consistency, query, retention, and operational needs rather than treating it as a default replacement for aggregates. See `references/command-context-consistency.md` for maturity caveats, alternatives, and trade-offs.
 
 The event store must enforce conditional appends atomically. A simple expected-stream-version check does not automatically provide command-context consistency.
 
@@ -394,6 +399,16 @@ The event store and outbox are not mutually exclusive. An event-sourced applicat
 
 Do not publish every internal domain event externally without considering information exposure, contract stability, schema evolution, and consumer requirements. Introduce an integration translation layer when internal events and external messages have different meanings or contracts.
 
+### Running Projections and Feeds in PHP
+
+Long-running PHP workers need explicit lifecycle handling:
+
+- Process bounded batches and clear or reset ORM state between batches; avoid one transaction for the whole run.
+- Reconnect or release stale database connections deliberately, respect memory limits, and handle shutdown signals so the current batch finishes or rolls back cleanly.
+- Advance checkpoints only after successful processing/publication, and make restarts idempotent.
+- Replay and catch-up must not repeat external side effects. Monitor lag, failures, and checkpoint position.
+- Verify the exact worker, queue, and ORM behavior of your framework/version before relying on it. See `references/event-store-implementation.md` and the `reliable-messaging` skill.
+
 ## Correcting Mistakes and Evolving Schemas
 
 Recorded facts are immutable.
@@ -403,9 +418,20 @@ Recorded facts are immutable.
 - **Schema outdated:** Use explicit schema versions and pure upcasters.
 - **Business semantics changed:** Prefer a new event type rather than silently changing the meaning of historical events.
 - **Personal data must be erased:** Minimize sensitive data at design time and evaluate encryption, cryptographic erasure, anonymization, or governed retention against actual obligations.
+- **Corrections must be found and applied safely:** Record reason/actor and stable identifiers; treat bulk corrections as idempotent operations that respect later corrections and preserve provenance. See `references/corrections-and-schema-evolution.md`.
 - **History unusable:** As a last resort, perform an explicit, audited migration preserving provenance and requiring approval.
 
 When introducing a new event type, review every command-context consistency query whose invariants the event can affect. Also review projections and external feeds that depend on the event history.
+
+## Stream Lifetime and Closing the Books
+
+A stream is a consistency or read boundary, not necessarily an eternal record. Choose its lifetime deliberately:
+
+- Use a long-lived stream when the entity or process genuinely continues indefinitely.
+- Use per-period or per-business-process streams when a period closes and must not silently absorb late changes; record an explicit `PeriodClosed` or equivalent business event where that rule matters.
+- Do not replace one absolute ("keep streams short" or "keep everything forever") with another. Stream lifetime depends on the business process, query boundaries, retention obligations, and cost.
+
+Summary events are business facts about a closed period; snapshots are derived optimizations and never replace authoritative history. Archiving, retention, or period closure must preserve provenance, ordering/checkpoints, rebuild and audit access, and correction history. See `references/event-store-implementation.md` and `references/event-store-optimization.md`.
 
 ## PHP Implementation Guidance
 
@@ -468,6 +494,7 @@ Read the appropriate reference before implementing or substantially changing the
 | Designing command-context consistency, DCB queries, or event-type-only consistency | `references/command-context-consistency.md` |
 | Implementing or changing event-store persistence, sequencing, conditional appends, or durable event feeds | `references/event-store-implementation.md` |
 | Diagnosing performance, contention, false conflicts, projection costs, or scaling an event store | `references/event-store-optimization.md` |
+| Designing stream lifetimes, period closure, retention, or projection/feed worker operations | `references/event-store-implementation.md`, `references/event-store-optimization.md` |
 | Implementing a functional decider | `references/decider-pattern.md` |
 | Testing event-sourced domains | `references/testing-event-sourced-aggregates.md` |
 | Correcting historical data or evolving event schemas | `references/corrections-and-schema-evolution.md` |
@@ -495,6 +522,7 @@ Do not rely on this main skill alone when implementing concurrency-sensitive eve
 - Always use independent durable checkpoints for independent consumers.
 - Always govern event schemas and review affected projections and consistency queries when event types change.
 - Always make authoritative persistence boundaries explicit in hybrid systems.
+- Always make stream lifetime and period closure explicit when temporal boundaries matter.
 - Always optimize based on measured performance and observed contention.
 
 ### Ask First
@@ -512,6 +540,8 @@ Do not rely on this main skill alone when implementing concurrency-sensitive eve
 - Ask before making external event feeds replay historical events that could repeat business effects.
 - Ask before exposing internal domain events as public integration contracts.
 - Ask before making a breaking event schema change or migrating authoritative history.
+- Ask before irreversibly closing a business period or archiving/deleting history; define provenance, rebuild, and correction impact first.
+- Ask before adopting DCB/CCC beyond a prototype without checking library maturity and day-two operational costs.
 
 ### Never Do
 
@@ -535,7 +565,9 @@ Do not rely on this main skill alone when implementing concurrency-sensitive eve
 - Never silently duplicate business effects through repeated delivery.
 - Never introduce distributed infrastructure solely because an application is event-sourced.
 - Never assume cryptographic erasure automatically satisfies privacy obligations.
-- Never put business invariants in projections or event-store infrastructure.
+- Never assume a message broker is an authoritative event store.
+- Never treat authoritative history as disposable merely because it was published or archived.
+- Never put business invariants in projections or event-store infrastructure. The store enforces mechanical conditional appends; domain code owns business invariants.
 
 ## Relationship to Other Skills
 

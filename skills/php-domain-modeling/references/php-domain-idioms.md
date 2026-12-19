@@ -119,3 +119,12 @@ final class Document
 - Best used for **cross-cutting, orthogonal** behavior (logging hooks, timestamps, serialization helpers) — not to fake multiple inheritance for core domain logic.
 - Avoid traits that bundle business rules spanning several aggregates; that tangles concerns. Put shared *domain* rules on a value object, policy, or service instead (see [clean-code-foundations.md](clean-code-foundations.md) on Separation of Concerns).
 - Be wary of trait conflicts (`A::hello insteadof B`); if you need conflict resolution often, the shared behavior probably belongs in a collaborator you inject, not a trait.
+
+## Encapsulation, time, and value objects
+
+- **Guard construction.** Use private constructors plus named factories or static constructors when invariants must hold from the first instant (`OrderId::fromString()`, `Money::of()`). Avoid public constructors that let callers create invalid states.
+- **Inject time.** Pass a `ClockInterface` or explicit `DateTimeImmutable` into domain methods instead of calling `new DateTimeImmutable()` or `now()` inside domain logic. Tests then control time without flaky sleeps.
+- **`DateTimeImmutable` is not a validated value object.** It has no mutators, but its public constructor still accepts arbitrary values and time-dependent input. Wrap dates/times that carry domain rules (ranges, time zones, business calendars) in a value object that validates and normalizes them.
+- **Use readonly/final by default.** `readonly` properties and `final` classes make intended immutability visible; mutable state should change only through methods that protect invariants.
+- **Value objects at boundaries, not every scalar.** Wrap concepts with rules or meaning (IDs, money, quantity, periods); do not wrap every `string`/`int` in a class when the raw type is clear and no rule applies.
+- **Keep `Result` scoped.** Use it for expected business outcomes on operations; do not return it from every method or use it to hide domain bugs. See the Result pattern section above.

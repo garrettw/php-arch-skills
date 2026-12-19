@@ -21,18 +21,28 @@ Use these paths for new or meaningfully refactored code. The canonical context n
 
 ## Relationships
 
-*(Document how contexts depend on each other or consume facts from one another.)*
+*(Document each pair that actually integrates, using a pattern from `SKILL.md` where it helps. Relationships can differ per pair.)*
 
-- **[Context 1] → [Context 2]**: [Explain the relationship, e.g., Context 1 paid status contributes to Context 2 access decisions]
-- **[Context A] → [Context B]**: [Explain the relationship]
+- **[Context 1] → [Context 2]**: [Relationship pattern, e.g., Customer–Supplier, Shared Kernel, Conformist, ACL, Open Host Service / Published Language, Partnership, Separate Ways] — [What fact or capability flows, direction, and why this relationship fits]
+  - **Owner / contract:** [Who owns the source fact and the published contract/API]
+  - **Mechanism:** [Direct call / in-process domain event / synchronous API with ACL / integration event via outbox or event feed / shared kernel / separate ways]
+  - **Consistency & latency:** [Immediate/same transaction, read-your-writes, or eventual; what delay/failure is acceptable]
+  - **Translation / ACL:** [Where translation happens and what it protects downstream from]
+  - **Versioning:** [Contract/API versioning and compatibility policy]
+- **[Context A] → [Context B]**: [Repeat as needed]
 
 ## Shared Kernel Candidates (Cross-Context Concepts)
 
-*(List the minimal, intentional shared concepts)*
+*(List only the minimal, jointly-owned model concepts. Keep this set small; published integration contracts belong below, not here.)*
 
 - `[IdentityReferenceId]` identity references
 - `[ValueObject]` stable value type with no context-specific rules, needed by more than one context (e.g., Money, DateRange)
-- Published, versioned event contracts used for asynchronous integration between contexts
+
+## Published Contracts (Published Language)
+
+*(List versioned integration contracts owned by the publishing context. These live in a `Contracts` / published-language namespace, carry primitive values, and are not Shared Kernel model code.)*
+
+- **[Publishing Context] → [Contract / API name]**: [What fact it publishes, versioning policy, and link to schema/contract definition]
 
 ## Boundary Clarifications
 
@@ -41,9 +51,16 @@ Use these paths for new or meaningfully refactored code. The canonical context n
 - [Clarification 1, e.g., SSO login flows belong to Identity, but Enterprise SSO settings belong to Account Management]
 - [Clarification 2, e.g., Integration X is a third-party boundary, not a bounded context]
 
+## Data Ownership
+
+*(State where each context stores its own data and how others may access it. A shared database server/schema is fine in a monolith if tables are owned; direct cross-context table access is not.)*
+
+- **[Context]**: owns [tables/aggregates]; others integrate via [API/contract/event], never by querying these tables directly.
+
 ## Revisit Triggers
 
 *(List specific future scenarios that would warrant reconsidering these boundaries)*
 
 - Reconsider **[Potential New Context]** if the app starts owning [specific new capability or lifecycle].
-- Reconsider splitting **[Current Context]** if [specific sub-areas] develop distinct policies, workflows, and language.
+- Reconsider splitting **[Current Context]** if [specific sub-areas] develop distinct language, policies, workflows, ownership, or rate of change.
+- Reconsider merging contexts if [their models/policies] stay identical and coordination cost outweighs separation.

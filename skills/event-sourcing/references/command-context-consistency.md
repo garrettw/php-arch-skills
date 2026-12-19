@@ -28,7 +28,17 @@ The DCB specification supports event queries using event types and/or tags and c
 
 These concepts are closely related, but the terms are not interchangeable in every context. CCC describes the decision-oriented consistency approach; DCB provides a formal event-store contract and query model for implementing it.
 
+**Status:** DCB is an emerging specification with multiple implementations and ongoing practitioner debate about its day-two costs. It is a legitimate option to evaluate, not a default replacement for aggregates.
+
 Official specification: https://dcb.events/specification/
+
+### Day-Two Trade-Offs to Evaluate
+
+- **Tags are write-time decisions.** High-cardinality tags create large indexes; missing, wrong, or inconsistently assigned tags make queries incomplete and compromise correctness.
+- **Query completeness evolves with the model.** Adding or redefining an event type requires reviewing every dependent command query. Treat this as a maintenance responsibility, not a one-time design step.
+- **Retagging is a migration.** Changing tag values for historical events means rewriting or reindexing authoritative history through an explicit, governed migration.
+- **Subscriptions, checkpoints, archival, and versioning need the same scrutiny.** Verify how filtered queries interact with ordering gaps, replays, retention, and schema evolution in the chosen store.
+- **A broad dynamic query is not automatically cheaper.** It can increase read volume, false conflicts, and lock contention compared with a clear aggregate or command boundary.
 
 ## The Command Context
 
@@ -57,7 +67,7 @@ A command handler typically:
 5. Attempts a conditional append.
 6. Re-evaluates the command if the append fails because of a conflict.
 
-Keep business decisions separate from event-store mechanics. A decider or domain service can receive an already constructed command context and return events without knowing how the consistency condition is persisted.
+Keep business decisions separate from event-store mechanics. A decider or domain service can receive an already constructed command context and return events without knowing how the consistency condition is persisted. The store enforces the mechanical conditional append atomically; domain code still owns the business invariants.
 
 ## Dynamic Consistency Boundaries
 
@@ -370,6 +380,18 @@ Do not claim strong cross-store consistency when the implementation cannot enfor
 - When eventual consistency is acceptable, make intermediate states and failure handling explicit in the business process.
 
 The goal is not to force every capability into one aggregate or transaction. It is to ensure that every business invariant has a deliberate and enforceable consistency strategy.
+
+## Alternatives to CCC/DCB
+
+CCC/DCB is one consistency approach, not a requirement for event-sourced systems. Simpler or alternative mechanisms often fit better:
+
+- **Aggregate streams** when invariants naturally align with a cohesive aggregate boundary.
+- **Event-type-only queries** when broad queries are correct and conflict rates are acceptable; this is a simple starting form of command-context consistency.
+- **Shared local database transaction** when a few records must change atomically in one database and a durable async process is unnecessary.
+- **Multi-stream transactional append** when the event store supports atomic appends across selected streams and its conflict/locking semantics are verified; avoid assuming that support from a generic append API.
+- **Process stream or process manager** when coordination spans independent consistency boundaries and intermediate states are acceptable.
+
+Choose per capability and keep the mechanism explicit. Do not add DCB queries or tags merely to avoid modeling an aggregate that already fits.
 
 ## Relationship to Aggregates
 

@@ -14,24 +14,25 @@ Before adding a new mapped domain entity or full DDD structure, ask these questi
 4. **Is the persistence structure fundamentally different from the domain language?**
 5. **Would using the ORM entity directly leak persistence concerns into important business rules?**
 
-### If YES to #1 and NO to #2-#5:
+### If #1 is YES and none of #2–#5 apply:
 Use a **Transaction Script**. This is the lightest option and the right default for simple CRUD and linear request/response flows (see [transaction-script.md](transaction-script.md)).
 - Write one procedure per request that orchestrates the steps and talks to the database through a thin gateway.
 - Keep validation/calculation local to the script unless it recurs across scripts.
 - Avoid mappers, repositories, domain interfaces, and DTOs unless they earn their cost.
 
-### If the logic is row-set-oriented (one table, many rows) but #2-#5 are partial:
+### If the logic is row-set-oriented (one table, many rows) but none of #2–#5 clearly dominates:
 Use a **Table Module** — the middle option between Transaction Script and Domain Model (see [table-module.md](table-module.md)).
 - Create one class per table whose single instance operates over a recordset (all rows).
 - Pair it with a thin Table Data Gateway that returns the recordset; keep SQL out of the module.
 - Upgrade to a Domain Model only when rows need their own identity, relationships, or polymorphic behavior.
 
-### If YES to #2-#5 (behavior outweighs procedure):
-Use the **Full DDD Structure**. The entity has rich behavior that justifies the cost of separation.
-- Create a rich domain object that protects its invariants.
-- Keep it pure PHP, free from framework ORM dependencies.
+### If any of #2–#5 is YES (behavior outweighs procedure):
+Use a **rich domain model**. Decide persistence separately:
+- Prefer a rich **ORM-mapped entity/aggregate** when it can protect its invariants and be tested in plain PHP without booting the framework or database. Doctrine attributes/metadata alone do not prevent this.
+- Use a **separate domain model + mappers/repositories** when the domain representation must differ fundamentally from the schema (#4), or ORM runtime behavior — lazy loading, callbacks, dirty tracking, UnitOfWork — would compromise invariants or make the core rule hard to test (#5). Do not maintain two 1:1 synchronized entity layers without a concrete reason.
+- Keep the decision style consistent with the workflow in `SKILL.md`; a rich ORM entity is a legitimate rich-domain outcome, not a half-measure.
 
-### If NO to all (no procedure complexity, no behavior):
+### If #1 is NO and none of #2–#5 apply:
 Use the **Lean ORM Structure**. The object is likely a data bag, a report projection, a configuration record, or a simple CRUD entity.
 - Use the framework's ORM entities directly.
 - Avoid the overhead of mappers and domain interfaces.
@@ -44,7 +45,7 @@ A Table Module is fine while its rules stay table-wide. It stops scaling once ru
 
 ## Cost of Full DDD
 
-Full DDD should earn its cost. Adding a field to a mapped entity often requires changes in:
+Rich behavior should earn its cost, and the cost depends on the persistence choice. Adding a field to a separate domain model plus mapper often requires changes in:
 - Domain model
 - ORM entity
 - Mapper
@@ -53,7 +54,17 @@ Full DDD should earn its cost. Adding a field to a mapped entity often requires 
 - Mapper tests
 - Domain tests
 
-If that change amplification does not buy protection around real behavior, use the lean path.
+A rich ORM-mapped entity avoids the duplicate layers and mapper changes, but still adds domain tests and must stay testable without runtime ORM side effects. If neither approach protects real behavior, use the lean path.
+
+## ORM Runtime Signals
+
+A rich ORM entity is not automatically safe. Watch for:
+- Invariants that only pass with a booted EntityManager, database, or loaded lazy association.
+- Business rules in lifecycle callbacks (`prePersist`, `preUpdate`, `onFlush`) or ORM event listeners.
+- Value objects or IDs that force hidden database lookups during construction or comparison.
+- Tests that mock repositories or flush a database just to verify a domain rule.
+
+Move to a separate domain model, explicit mapping, or plain value objects when these signals cannot be removed cheaply.
 
 ## Testability Signals
 

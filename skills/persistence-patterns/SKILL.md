@@ -17,6 +17,8 @@ Rich persistence (Mapper + Repository) is only worth the ceremony when the appli
 
 A library or package that simply exposes data objects should not include mappers or repository interfaces.
 
+A lean ORM entity and a rich domain object are not an either/or choice for the whole application. A Doctrine entity can itself carry rich behavior when its invariants are testable in plain PHP; introduce a separate mapped domain model only when the representation must diverge or ORM runtime behavior compromises invariants. See `php-domain-modeling`, workflow 2, for the ORM middle path and Doctrine runtime caveats.
+
 ## Data Source Spectrum & Gateway vs Repository
 Persistence structure is a separate axis from domain-logic style. There is a progression of increasing separation between business logic and storage: **Table Data Gateway → Row Data Gateway → Active Record → Data Mapper**. Pick the lightest one that fits the area: a [Table Data Gateway](references/table-data-gateway.md) for rows with no behavior, [Active Record](references/active-record.md) for CRUD-heavy areas with modest rules, and a [Data Mapper](references/data-mapper.md) when a rich domain model must stay free of persistence concerns. Avoid Row Data Gateway in new code. [data-source-patterns.md](references/data-source-patterns.md) is the full treatment of the spectrum, its philosophy, and when Active Record has outgrown its limits.
 

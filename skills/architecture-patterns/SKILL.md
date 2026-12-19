@@ -34,7 +34,7 @@ START
 
 - **Event Sourcing:** state at a past point in time, replay, or history as the source of truth (see `event-sourcing`). A plain audit log is not enough reason.
 - **CQRS:** read and write models that genuinely diverge (see `application-layer`). Command/query handlers alone are not CQRS.
-- **Domain events and reliable messaging:** asynchronous reactions within or across contexts (see `domain-events`, `reliable-messaging`).
+- **Domain events and reliable messaging:** decoupled in-process reactions or durable asynchronous reactions within or across contexts (choose timing and delivery path explicitly; see `domain-events`, `reliable-messaging`).
 
 ### How to read the decisions
 

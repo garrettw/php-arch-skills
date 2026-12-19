@@ -14,7 +14,7 @@ For a single business operation (load aggregate → mutate → persist), flush *
 ## Flush Is Not Commit
 A flush inside an open transaction sends SQL on the current connection, but nothing outside that connection can see the rows until **commit**. Keep the two apart:
 - **Flush mid-transaction** only for needs on the same connection: getting a database-generated ID, letting a later query in the same transaction see the row, or surfacing a constraint violation early.
-- **Anything outside the transaction** (a queued job, a worker, another bounded context, a webhook receiver) cannot see uncommitted rows, and must not be told about them before commit. Record the intent in the outbox in the same transaction; a relay publishes it after commit (see [reliable-messaging](../../reliable-messaging/SKILL.md)).
+- **Anything outside the transaction** (a queued job, a worker, another bounded context, a webhook receiver) cannot see uncommitted rows, and must not be told about them before commit. Record the intent in the outbox in the same transaction; a relay publishes it after commit (see [domain-events](../../domain-events/SKILL.md) and [reliable-messaging](../../reliable-messaging/SKILL.md)). A same-transaction in-process handler can react atomically inside the transaction when it shares the same database and does no external I/O, but it is not durable publication and does not make the fact visible outside the transaction.
 - **External calls** (payment gateway, third-party API) should not run inside the database transaction: they hold locks while waiting on the network and cannot be rolled back. Call them before the transaction with an idempotency key, or after commit from an outbox-driven consumer.
 
 If you write logic that *assumes a row exists mid-flow* for someone other than the current transaction, you have coupled business logic to ORM flush timing. Redesign around commit plus outbox rather than flushing earlier.
@@ -32,9 +32,9 @@ Hiding the DB behind ORM magic so that business logic is unknowingly coupled to 
 - Putting transaction boundaries in the application layer, not the ORM config.
 
 ## When the Row-Exists Requirement Is a Smell
-If you constantly need "the row must exist right now so something else can read it," that is a signal to use an **outbox / domain-event** pattern instead of piecemeal flushing or committing: write your domain events to the outbox in the same transaction, and let a separate process publish them after commit. See [domain-events](../../domain-events/SKILL.md). This keeps the atomic guarantee while decoupling the downstream consumer.
+If you constantly need "the row must exist right now so something else can read it," that is a signal to use an **outbox / domain-event** pattern instead of piecemeal flushing or committing: write events that must survive commit or cross a boundary to the outbox in the same transaction, and let a separate process publish them after commit. That keeps the atomic guarantee while decoupling the durable consumer. A same-transaction in-process handler can share the transaction for an atomic local reaction, but it is not a substitute for durable publication. See [domain-events](../../domain-events/SKILL.md).
 
 ## Related
 - [orm-patterns.md](orm-patterns.md): Unit of Work framed as an ORM feature — selection and configuration, not reimplementation.
 - [dependency-injection](../../dependency-injection/SKILL.md): persistence is infrastructure; the domain stays ignorant of flush timing.
-- [domain-events](../../domain-events/SKILL.md): outbox pattern for cross-boundary consistency without mid-request flushes.
+- [domain-events](../../domain-events/SKILL.md): delivery-path choice between same-transaction in-process dispatch and durable outbox publication, for cross-boundary consistency without mid-request flushes.

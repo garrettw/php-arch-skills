@@ -16,13 +16,15 @@ src/[BoundedContext]/
       [ReadOperation]Handler.php
   Infrastructure/    driven adapters: persistence, gateways
   Interface/         driver adapters: HTTP actions/responders, console commands, message consumers
-src/SharedKernel/    identity references, published versioned event contracts, a few stable shared value types — never utilities
+src/Contracts/[Context]/  published integration contracts owned by the publishing context (Published Language)
+src/SharedKernel/    small jointly-owned identity references and stable shared value types — never utilities or published contracts
 src/Platform/        cross-context technical infrastructure with no domain model (outbox, transaction manager, message bus wiring)
 ```
 
 Group by bounded context first, then by layer, so one capability's code stays together and the boundary is visible in the tree. A layer-first layout (`src/Domain/[Context]/`, `src/Application/[Context]/`) is acceptable for small applications with one or two contexts — choose one and use it consistently.
 
-- **`src/SharedKernel/`** holds identity references, published versioned event contracts, and a small set of stable value types with no context-specific rules (e.g., `Money`, `DateRange`) that more than one context needs. Never utilities. See [bounded-contexts](../../bounded-contexts/SKILL.md), workflow 3, for what qualifies.
+- **`src/Contracts/[Context]/`** holds versioned integration contracts (Published Language) owned by the publishing context, not Shared Kernel model code. `App\Contracts\Billing` is a local convention for the published-language namespace; keep contracts plain and versioned. See [bounded-contexts](../../bounded-contexts/SKILL.md), workflow 3, and `domain-events` workflow 4.
+- **`src/SharedKernel/`** holds only a small set of jointly-owned identity references and stable shared value types with no context-specific rules (e.g., `Money`, `DateRange`) that more than one context needs. Never utilities, and never published integration contracts. See [bounded-contexts](../../bounded-contexts/SKILL.md), workflow 3, for what qualifies.
 - **`src/Platform/`** holds cross-context technical infrastructure that has no domain model: the outbox, the transaction manager, message bus wiring.
 
 ### Example

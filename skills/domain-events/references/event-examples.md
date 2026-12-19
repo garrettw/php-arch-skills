@@ -1,6 +1,6 @@
 # Domain Event Examples
 
-This document demonstrates the Record-Then-Publish pattern and how to structure a domain event payload.
+This document demonstrates the Record-Then-Publish pattern and how to choose between same-transaction in-process dispatch and durable outbox publication.
 
 ## 1. The Domain Event Shape
 
@@ -21,6 +21,8 @@ final class SubscriptionPaid
     ) {}
 }
 ```
+
+Message/event IDs, schema versions, correlation/causation, and recorded timestamps belong to the message envelope, outbox row, or event-store metadata unless the domain itself needs them.
 
 ## 2. Recording the Event (Domain Layer)
 
@@ -46,7 +48,7 @@ class Subscription
         }
 
         $this->isPaid = true;
-        
+
         // Record the event internally
         $this->recordedEvents[] = new SubscriptionPaid(
             $this->accountId,
@@ -68,9 +70,55 @@ class Subscription
 }
 ```
 
-## 3. Releasing and Publishing (Application Layer)
+## 3. Branch A: Same-Transaction In-Process Handling
 
-The handler orchestrates: load, act, then save and record the events in the outbox in one transaction. A relay publishes them after commit.
+Use this only when an in-process reaction must commit or fail atomically with the producer, the handlers use the same database transaction, and no external I/O occurs. Dispatch is not publication. If one known reaction is required, a direct call is usually clearer.
+
+```php
+namespace App\Billing\Application\Command;
+
+use App\Billing\Domain\SubscriptionRepository;
+use App\Platform\Transaction\TransactionManager;
+use Psr\Clock\ClockInterface;
+
+final class ProcessPaymentHandler
+{
+    public function __construct(
+        private SubscriptionRepository $repository,
+        private TransactionManager $transactions,
+        private InProcessEventDispatcher $events,
+        private ClockInterface $clock,
+    ) {}
+
+    public function handle(ProcessPaymentCommand $command): void
+    {
+        $this->transactions->run(function () use ($command): void {
+            $subscription = $this->repository->get($command->subscriptionId);
+
+            // 1. Act: the domain decides and records the event
+            $subscription->markAsPaid($this->clock->now());
+            $events = $subscription->releaseEvents();
+
+            // 2. Persist state
+            $this->repository->save($subscription);
+
+            // 3. Invoke same-context handlers in this same DB transaction.
+            //    A handler exception rolls the transaction back.
+            //    Handlers must not send email, call HTTP, or perform external I/O.
+            foreach ($events as $event) {
+                $this->events->dispatch($event);
+            }
+        });
+        // No relay and no post-commit dispatch on this path.
+    }
+}
+```
+
+With Doctrine, make flush/commit ordering explicit at the application transaction boundary. Do not dispatch domain events from ORM lifecycle callbacks.
+
+## 4. Branch B: Durable Publication with Outbox (Integration Path)
+
+When delivery must survive commit, or the event crosses a context boundary asynchronously, write the event to an outbox in the same transaction as the state change. A relay publishes after commit; consumers must be idempotent.
 
 ```php
 namespace App\Billing\Application\Command;
@@ -101,19 +149,19 @@ final class ProcessPaymentHandler
             $this->repository->save($subscription);
             $this->outbox->record(...$subscription->releaseEvents());
         });
-        // 3. The outbox relay publishes after commit; nothing is dispatched here
+        // 3. The outbox relay publishes after commit; nothing is dispatched here.
     }
 }
 ```
 
-## 4. Crossing to Another Context
+## 5. Crossing to Another Context (Integration Event Contract)
 
-Billing translates its internal `SubscriptionPaid` into a published contract (for example, in the outbox relay or a small translator). Entitlements consumes only that contract, asynchronously and idempotently.
+Billing translates its internal `SubscriptionPaid` into a published integration contract (for example, in the outbox relay or a small translator). Entitlements consumes only the contract, asynchronously and idempotently. The contract is owned by Billing and lives in a Published Language/`Contracts` namespace, not in Shared Kernel model code.
 
 ```php
-namespace App\SharedKernel\Contract\Billing;
+namespace App\Contracts\Billing;
 
-/** Published contract, version 1. Change only by adding a new version. */
+/** Published integration contract, version 1. Owned by Billing; change by adding a new version. */
 final class SubscriptionPaidV1
 {
     public function __construct(
@@ -128,9 +176,9 @@ final class SubscriptionPaidV1
 ```php
 namespace App\Entitlements\Interface\Messaging;
 
+use App\Contracts\Billing\SubscriptionPaidV1;
 use App\Entitlements\Application\Command\GrantAccessCommand;
 use App\Entitlements\Application\Command\GrantAccessHandler;
-use App\SharedKernel\Contract\Billing\SubscriptionPaidV1;
 
 final class GrantAccessOnSubscriptionPaid
 {
@@ -139,7 +187,7 @@ final class GrantAccessOnSubscriptionPaid
     public function __invoke(SubscriptionPaidV1 $message): void
     {
         // Translate the published fact into a local command. The handler runs its own
-        // transaction and records $message->messageId in the inbox, so redelivery is a no-op.
+        // transaction and records $message->messageId in its inbox, so redelivery is a no-op.
         $this->handler->handle(new GrantAccessCommand(
             accountId: $message->accountId,
             tierName: $message->tierName,

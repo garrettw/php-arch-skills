@@ -35,6 +35,7 @@ Do not treat an unguessable ID as authorization. Do not rely on UI hiding, route
 - Minimize collection, message payloads, logs, traces, and API responses to the data required for the task.
 - Keep secrets out of source control, exception messages, event payloads, and diagnostic output. Inject only the required secret/configuration into the infrastructure adapter that uses it.
 - Define retention and deletion behavior for personal and security-sensitive data, including backups and asynchronous queues.
+- Durable outbox rows, message logs, dead-letter queues, and event histories are copies that can outlive the primary record. Minimize what they contain, protect required personal data, and define governed deletion or crypto-shredding where erasure obligations apply; do not assume the primary record's retention policy covers them.
 - Separate business audit records from diagnostic logs. Record who did what and when where required, but avoid copying credentials or unnecessary personal data into the audit trail.
 - Use explicit response DTOs and message contracts; never serialize ORM entities or authenticated session/token objects by default.
 
@@ -74,4 +75,5 @@ Test both allowed and denied outcomes at the actual boundary: unauthenticated ac
 - [distribution-patterns](../distribution-patterns/SKILL.md): API contracts and transport-level security for exposed interfaces.
 - [infrastructure-boundaries](../infrastructure-boundaries/SKILL.md): webhook verification and secret isolation at provider adapters.
 - [application-layer](../application-layer/SKILL.md): use cases enforce authorization-independent business invariants.
+- [reliable-messaging](../reliable-messaging/SKILL.md): delivery guarantees, outbox/inbox state, and dead-letter retention that must follow the same sensitive-data rules.
 - [testing-strategy](../testing-strategy/SKILL.md): tests should cover denied access and tenant isolation behavior.

@@ -35,7 +35,7 @@ If testing persistence boundaries:
 ### 3. Testing Application Handlers
 If testing use case orchestration:
 1. **Choose the testing style.** Use integration tests hitting a real test database, OR unit tests with fakes/mocks for infrastructure. (Integration tests often provide higher confidence with less brittle setup).
-2. **Assert coordination.** Verify the handler successfully loads data, calls the domain, saves state, and records its events in the outbox in the same transaction.
+2. **Assert coordination and delivery path.** Verify the handler loads data, calls the domain, and saves state. Then assert the chosen path: same-transaction in-process handler effects and rollback behavior, post-commit best-effort behavior, or atomic state + outbox writes for durable publication. Do not require an outbox assertion for every handler; see `domain-events` for the delivery branches.
 
 ### 4. Testing Controllers and Adapters
 If testing framework edges and infrastructure adapters:
