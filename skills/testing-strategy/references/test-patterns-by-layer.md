@@ -96,8 +96,8 @@ class ProcessPaymentHandlerTest extends TestCase // or Framework integration bas
         // Then
         $updatedRecord = $this->fetchFromDatabase('subscriptions', ['id' => $subscriptionId]);
         $this->assertEquals('paid', $updatedRecord['status']);
-        
-        // Durable outbox path: verify state + outbox row share the transaction
+
+        // Conventional persistence: verify state + outbox row share the transaction
         $this->assertEventRecordedInOutbox(SubscriptionPaid::class);
     }
 }
@@ -105,6 +105,7 @@ class ProcessPaymentHandlerTest extends TestCase // or Framework integration bas
 
 Choose handler assertions according to the delivery path (see [domain-events](../../domain-events/SKILL.md)):
 
+- **Durable event-store feed:** Assert that the authoritative event append succeeds and that the committed event is available to the feed. Test publication and checkpoint behavior separately: advance the checkpoint only after durable broker acknowledgment, and verify that a crash between publication and checkpoint persistence can cause a duplicate but not lost delivery. Assert consumer idempotency independently.
 - **Same-transaction in-process:** Assert producer and handler state changes. Make the in-process handler throw and assert both changes roll back. Do not expect an outbox row.
 - **Best-effort after commit:** Assert the committed producer state and that the reaction runs after commit. Do not assert rollback of a post-commit or external effect.
 - **Durable outbox:** Assert state and outbox row commit or roll back together (as in the example above), and cover relay duplication separately.
@@ -115,5 +116,5 @@ Choose handler assertions according to the delivery path (see [domain-events](..
 When testing domain events, test them where they matter:
 
 1. **In the Domain Test:** Assert that the aggregate recorded the correct event in memory.
-2. **In the Handler Test:** Assert the outcome for the chosen delivery path: rolled-back state and handler effects for a same-transaction in-process handler; a committed state change for best-effort post-commit handling; or an outbox row written in the same transaction as the state change for durable publication.
+2. **In the Handler Test:** Assert the outcome for the chosen delivery path: rolled-back state and handler effects for a same-transaction in-process handler; a committed state change for best-effort post-commit handling; an outbox row written in the same transaction as the state change for conventional durable publication; or an authoritative event append for event-sourced durable publication.
 3. **In the Consumer Test:** Pass a manually constructed message to the consumer and assert it performs the expected effect (like calling a local command handler), and that delivering the same message twice has the effect only once.

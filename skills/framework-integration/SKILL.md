@@ -25,7 +25,14 @@ Use this skill when the project already decided which framework to use and needs
 
 Repository Port rows apply where an area uses ports and adapters. Lean areas inject the concrete repository.
 
-The in-process event row covers framework event dispatchers for same-context reactions. They can invoke same-transaction handlers only when the handlers share the database transaction and do no external I/O, or best-effort reactions after commit where losing an event is harmless. Events that must not be lost, or that cross contexts, are written to the outbox in the handler's transaction; a relay publishes them after commit through the mechanism in the Reliable Publishing row (see [domain-events](../domain-events/SKILL.md), workflow 3, and [reliable-messaging](../reliable-messaging/SKILL.md)). Never dispatch durable or cross-context events from the handler before or instead of the commit.
+The in-process event row covers framework event dispatchers for same-context reactions. They can invoke same-transaction handlers only when the handlers share the database transaction and do no external I/O, or best-effort reactions after commit where losing an event is harmless.
+
+For durable publication or cross-context communication, choose the persistence mechanism according to the source of truth:
+
+- **Conventional persistence:** Write the state change and integration message to the transactional outbox in the same transaction. A relay publishes it after commit.
+- **Event-sourced persistence:** Use a durable event feed with its own checkpoint and delivery guarantees to publish selected committed authoritative events. Translate or filter internal domain events into stable, versioned integration contracts where necessary; the feed is the durable publication source, not automatically the public contract. Use a separate outbox only when an integration message has a distinct contract or lifecycle that warrants one.
+
+Never dispatch durable or cross-context events from the handler before commit or rely on framework in-process dispatch as the durability mechanism. See [domain-events](../domain-events/SKILL.md), [reliable-messaging](../reliable-messaging/SKILL.md), and [event-sourcing](../event-sourcing/SKILL.md).
 
 ## Boundaries
 
