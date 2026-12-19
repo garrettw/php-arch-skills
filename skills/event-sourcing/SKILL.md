@@ -350,6 +350,17 @@ Do not assume that a globally ordered event store automatically guarantees globa
 
 If one business decision changes several fields, one event may be appropriate. Do not split an operation merely to produce more granular events.
 
+### Event Granularity Examples
+
+| Poor Modeling | Better Modeling |
+|---|---|
+| `CustomerUpdated` on every update | `CustomerEmailChanged`, `CustomerRelocated`, or `CustomerProfileEdited` |
+| `OrderRowUpdated` | `OrderItemAdded`, `OrderConfirmed`, or `OrderCancelled` |
+| One event per field regardless of intent | One event per meaningful business decision |
+| One enormous event containing every field | Events containing the information relevant to the actual decision |
+
+Names should express business facts rather than database operations. For example, prefer `OrderPlaced` when placing an order is the meaningful business event; `OrderCreated` is appropriate only when creation itself is the relevant domain fact.
+
 ## Projections and External Interactions
 
 Projections derive query-friendly state from events. They must be rebuildable and deterministic.

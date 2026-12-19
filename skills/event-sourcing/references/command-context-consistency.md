@@ -337,6 +337,40 @@ Tags are decisions made when events are written. Incorrect, missing, or inconsis
 
 Do not add tags speculatively before identifying a real need.
 
+## Cross-Boundary Invariants
+
+Command-context consistency works only when the event history relevant to a business decision can be read and validated under the same consistency mechanism.
+
+Some business invariants span multiple streams, capabilities, or bounded contexts. Do not assume that independently consistent event streams automatically provide consistency across those boundaries.
+
+When an invariant spans multiple sources, explicitly determine how it is protected.
+
+Possible approaches include:
+
+- **Wider command context:** Include all relevant events in one consistency query when they reside in the same event store and can be validated by one atomic conditional append.
+- **Shared transaction:** Use database constraints, locking, or a transaction spanning the required records when the relevant data is managed within one transactional database.
+- **Authoritative invariant ownership:** Assign responsibility for enforcing the invariant to the capability that owns the relevant business decision. Other capabilities request decisions or reservations from that owner rather than independently enforcing the same rule.
+- **Coordination process:** Use a process manager or other coordination mechanism when multiple capabilities must participate in a business operation.
+- **Saga and compensating actions:** When an invariant cannot be enforced atomically across independent transactional boundaries, model the operation as an explicit workflow with intermediate states, failure handling, and compensating actions where appropriate.
+
+### Multiple Event Stores
+
+A command that reads from multiple independently managed event stores cannot assume that separate high watermarks provide one atomic read snapshot or that a conditional append in one store protects facts read from another.
+
+Without a shared transactional boundary, distributed coordination, or another explicit consistency mechanism, concurrent changes in another store may invalidate the command's decision without being detected by the local append.
+
+Do not claim strong cross-store consistency when the implementation cannot enforce it.
+
+### Important Rules
+
+- Do not split a business invariant across independently updated projections and assume it remains strongly consistent.
+- Do not treat read models as authoritative merely because they contain data from multiple capabilities.
+- Do not rely on compensating actions to protect an invariant that must never be violated, such as preventing a financial account from authorizing more spending than permitted.
+- When immediate global consistency is required, establish an appropriate authoritative boundary or coordination mechanism.
+- When eventual consistency is acceptable, make intermediate states and failure handling explicit in the business process.
+
+The goal is not to force every capability into one aggregate or transaction. It is to ensure that every business invariant has a deliberate and enforceable consistency strategy.
+
 ## Relationship to Aggregates
 
 CCC/DCB does not make aggregates obsolete.

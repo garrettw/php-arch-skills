@@ -177,6 +177,37 @@ Use a database role with only the permissions required by the application.
 
 Do not grant unrestricted table modification permissions to application code.
 
+## Event Identity and Metadata
+
+Every persisted event should have a stable identity and sufficient metadata to support reconstruction, auditing, correlation, and reliable delivery.
+
+Distinguish the event envelope from the event payload:
+
+**Event envelope:**
+
+- `event_id`: A globally unique, immutable identifier. Use it as the stable identity for deduplication and idempotent consumers.
+- `event_type`: A stable logical identifier for the business event. Avoid making persisted event identity dependent on PHP class names that may change during refactoring.
+- `schema_version`: The version of the event payload schema, used for upcasting and historical compatibility.
+- `position`: The event's sequence position, or its stream version in stream-oriented implementations.
+- `recorded_at`: When the event was persisted.
+- `occurred_at`: Optionally, when the represented business fact actually occurred, particularly when recording can happen later than the occurrence.
+
+**Event metadata:**
+
+Consider including:
+
+- `correlation_id`: Groups events and operations belonging to the same request or business workflow.
+- `causation_id`: Identifies the event or command that directly caused this event.
+- `actor`: Identifies the user, service, or system responsible for the decision when auditability requires it.
+- `source`: Identifies the originating system or integration when relevant.
+- Trace or diagnostic identifiers when useful for operational observability.
+
+The event payload contains the business facts necessary to reconstruct state and make future decisions. Metadata describes the event's identity, provenance, and processing context.
+
+Do not use timestamps as a substitute for event ordering. Use the authoritative sequence position or stream version for ordering and concurrency.
+
+Keep sensitive information out of metadata unless required. Event identity and correlation information should be stable across retries and duplicate deliveries.
+
 ## 4. Reading a Consistent Event History
 
 A command must obtain its event data and high watermark from the same consistent database snapshot.
